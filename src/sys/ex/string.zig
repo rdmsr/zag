@@ -129,11 +129,12 @@ pub fn retain(string: []const u8) InternedString {
         unreachable;
     };
 
-    new_entry.string = mm.zone.gpa.dupe(u8, string) catch {
+    new_entry.string = mm.kalloc.gpa.dupe(u8, string) catch {
         // This can't error since the allocation will wait for free memory.
         unreachable;
     };
 
+    new_entry.len = @intCast(string.len);
     new_entry.ref = std.atomic.Value(u32).init(1);
 
     const ipl = ke.smr.enter(domain);
@@ -146,6 +147,7 @@ pub fn retain(string: []const u8) InternedString {
         _ = e.ref.fetchAdd(1, .monotonic);
 
         ke.smr.exit(domain, ipl);
+        mm.kalloc.gpa.free(new_entry.string[0..string.len]);
         entry_zone.destroy(new_entry);
         return .from_ptr(e);
     }
