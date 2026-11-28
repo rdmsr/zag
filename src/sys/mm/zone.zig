@@ -139,6 +139,12 @@ const slab_align = 8;
 /// Global count of zones.
 const zones_num = 32;
 
+/// Maximum number of items in off-page slabs.
+const max_off_page_capacity = 64;
+
+const off_page_meta_size = @sizeOf(Slab) +
+    Slab.bitmap_bytes(max_off_page_capacity);
+
 /// Number of rounds in a magazine.
 const magazine_size = ke.TunableType(u8, 8, "mm.zone.mag_size");
 
@@ -173,15 +179,13 @@ const excess_memory = ke.TunableType(
     "mm.zone.excess_mem",
 );
 
-/// 1/8th of a page.
-const small_slab_size = 512;
-
 var magazines_initialized = false;
 var all_zones: ?*Zone = null;
 var zone_list_lock: ke.Mutex = undefined;
 
 var magazine_zone: Zone = undefined;
 var cpu_zone: Zone = undefined;
+var slab_meta_zone: Zone = undefined;
 
 var smr_zone: ZoneType(ke.smr.Domain) = undefined;
 var smr_cpu_zone: Zone = undefined;
@@ -203,15 +207,20 @@ const Slab = struct {
     link: rtl.List.Entry,
     /// Reference count indicating how many objects are in use.
     refcount: u16,
-    capacity: u16,
-    /// Base address of the slab.
-    base: usize,
+    /// VPN of the slab's base.
+    vpn: mmp.Vpn,
 
     /// Round-robin cursor that is used to allocate objects from.
     /// This is used to avoid predictable heap behavior; an attacker
     /// will have more trouble exploiting double-free and use-after-free
     /// bugs (as if anyone would try exploiting this :p).
     alloc_rr: u16,
+
+    const Layout = struct {
+        off_page: bool,
+        slab_size: usize,
+        capacity: usize,
+    };
 
     pub fn bitmap(self: *Slab) [*]u64 {
         return @ptrFromInt(@intFromPtr(self) + @sizeOf(Slab));
@@ -222,8 +231,8 @@ const Slab = struct {
     }
 
     /// Allocates a free bit from the bitmap, returns the allocated bit.
-    pub fn bitmap_alloc(self: *Slab) ?u16 {
-        const bitmaps = std.mem.alignForward(usize, self.capacity, 64) / 64;
+    pub fn bitmap_alloc(self: *Slab, capacity: usize) ?u16 {
+        const bitmaps = std.mem.alignForward(usize, capacity, 64) / 64;
         const start_word = self.alloc_rr / 64;
         const start_bit = self.alloc_rr % 64;
         const low_mask: u64 = (@as(u64, 1) << @intCast(start_bit)) - 1;
@@ -235,20 +244,25 @@ const Slab = struct {
             if (i == 0) chunk &= ~low_mask;
             if (chunk == 0) continue;
 
-            return self.take_bit(word_idx, @ctz(chunk));
+            return self.take_bit(word_idx, @ctz(chunk), capacity);
         }
 
         // Wrap around, check the bits behind the cursor that we skipped.
         const chunk = self.bitmap()[start_word] & low_mask;
-        if (chunk != 0) return self.take_bit(start_word, @ctz(chunk));
+        if (chunk != 0) return self.take_bit(start_word, @ctz(chunk), capacity);
 
         return null;
     }
 
-    fn take_bit(self: *Slab, word_idx: usize, bit: anytype) u16 {
+    fn take_bit(
+        self: *Slab,
+        word_idx: usize,
+        bit: anytype,
+        capacity: usize,
+    ) u16 {
         self.bitmap()[word_idx] &= ~(@as(u64, 1) << @intCast(bit));
         const allocated: u16 = @intCast(word_idx * 64 + bit);
-        self.alloc_rr = if (allocated + 1 >= self.capacity)
+        self.alloc_rr = if (allocated + 1 >= capacity)
             0
         else
             allocated + 1;
@@ -266,46 +280,28 @@ const Slab = struct {
         bm[idx / 64] |= bit;
     }
 
-    /// Check whether or not the slab is completely empty.
-    pub fn bitmap_all_free(self: *Slab) bool {
-        const full_words = self.capacity / 64;
-        const bm = self.bitmap();
+    const max_waste_pct = 10;
+    const eff_shift = 31;
+    const min_eff: u64 = (@as(u64, 100 - max_waste_pct) << eff_shift) / 100;
 
-        for (0..full_words) |i| {
-            if (bm[i] != std.math.maxInt(u64)) return false;
-        }
-
-        const rem = self.capacity % 64;
-        if (rem > 0) {
-            const mask = (@as(u64, 1) << @intCast(rem)) - 1;
-            if (bm[full_words] & mask != mask) return false;
-        }
-        return true;
+    fn efficiency(useful: usize, total: usize) u64 {
+        return (@as(u64, useful) << eff_shift) / total;
     }
 
-    /// Return the appropriate slab size for a given chunk size.
-    pub fn calc_slab_size(chunk_size: usize) usize {
-        // Try increasing page multiples until waste is under 12.5%.
-        var order: u5 = 0;
-        while (order <= 8) : (order += 1) {
-            const slab_size = @as(usize, mm.page_size) << order;
-            const n_objs = slab_size / chunk_size;
-            if (n_objs == 0) continue;
-            const waste = slab_size - (n_objs * chunk_size);
-            // Accept if waste < 1/8th of slab.
-            if (waste * 8 <= slab_size) return slab_size;
-        }
-        // Fallback: just fit one object, rounded up to page boundary
-        return std.mem.alignForward(usize, chunk_size, mm.page_size);
-    }
-
-    /// Calculates how many objects fit in a small slab page, accounting for the
+    /// Calculates how many objects fit in a on-page slab, accounting for the
     /// fact that the bitmap size grows with capacity (making this circular).
     /// We resolve the circular dependency by starting with an overestimate and
     /// shrinking until everything fits.
-    pub fn calc_capacity(chunk_size: usize, alignment: usize) usize {
+    pub fn calc_capacity(
+        obj_size: usize,
+        chunk_size: usize,
+        alignment: usize,
+    ) usize {
+        const page = mm.page_size;
+        const pad = chunk_size - obj_size;
+
         // Start with the largest possible capacity.
-        var capacity = (mm.page_size - @sizeOf(Slab)) / chunk_size;
+        var capacity = (page - @sizeOf(Slab) + pad) / chunk_size;
 
         // Shrink capacity until both the objects and the bitmap fit.
         // Each iteration we recalculate the bitmap size for the new capacity,
@@ -318,12 +314,86 @@ const Slab = struct {
                     alignment,
                 );
 
-            if (objects_off + capacity * chunk_size <= mm.page_size) {
-                break;
-            }
+            if (objects_off + capacity * chunk_size - pad <= page) break;
         }
 
         return capacity;
+    }
+
+    /// Calculate the optimal layout for a slab.
+    /// This will try inline and out-of-line layouts and pick the one with the
+    /// best efficiency (usable/total).
+    /// We want at minimum 90% efficiency (max_waste_pct).
+    pub fn calc_layout(
+        obj_size: usize,
+        chunk_size: usize,
+        alignment: usize,
+        force_onpage: bool,
+    ) Layout {
+        const page: usize = mm.page_size;
+        const pad = chunk_size - obj_size;
+
+        const on_cap = calc_capacity(obj_size, chunk_size, alignment);
+        const on_page: Layout = .{
+            .off_page = false,
+            .slab_size = page,
+            .capacity = on_cap,
+        };
+
+        if (force_onpage) {
+            assert(on_cap >= 1);
+            return on_page;
+        }
+
+        var best: Layout = undefined;
+        var best_eff: u64 = 0;
+
+        var i: usize = 1;
+        while (true) : (i += 1) {
+            const slab_size = if (chunk_size <= page)
+                i * page
+            else
+                std.mem.alignForward(
+                    usize,
+                    chunk_size * (i - 1) + obj_size,
+                    page,
+                );
+
+            // Calculate efficiency if we were to store on-page.
+            if (i == 1 and on_cap >= 1) {
+                const e = efficiency(on_cap * chunk_size, page);
+                if (e > best_eff) {
+                    best_eff = e;
+                    best = on_page;
+                }
+                // Good enough, don't even look at off-page.
+                if (best_eff >= min_eff) break;
+            }
+
+            // Calculate efficiency if we were to store off-page.
+            const raw_cap = (slab_size + pad) / chunk_size;
+            const cap = @min(raw_cap, max_off_page_capacity);
+            if (cap >= 1) {
+                const e = efficiency(
+                    cap * chunk_size,
+                    slab_size + off_page_meta_size,
+                );
+                if (e > best_eff) {
+                    best_eff = e;
+                    best = .{
+                        .off_page = true,
+                        .slab_size = slab_size,
+                        .capacity = cap,
+                    };
+                }
+            }
+
+            if (best_eff >= min_eff) break;
+            if (raw_cap >= max_off_page_capacity) break;
+        }
+
+        assert(best_eff > 0);
+        return best;
     }
 };
 
@@ -488,6 +558,9 @@ pub const Zone = struct {
     /// Size of a slab.
     slab_size: usize,
 
+    /// Capacity of a slab.
+    slab_capacity: usize,
+
     /// Size of a chunk.
     chunk_size: usize,
 
@@ -579,6 +652,7 @@ pub const Zone = struct {
         import: ?ImportFn = null,
         release: ?ReleaseFn = null,
         arg: ?*anyopaque = null,
+        on_page: ?bool = null,
     };
 
     const Flags = bitpack struct {
@@ -592,6 +666,9 @@ pub const Zone = struct {
 
         /// Internal flag set when the depot needs to be trimmed.
         trim_depot: bool,
+
+        /// Whether slab metadata is stored off-page.
+        off_page: bool,
     };
 
     /// Initialize a zone.
@@ -604,10 +681,8 @@ pub const Zone = struct {
         const obj_align = options.alignment;
         const chunk_size = std.mem.alignForward(usize, size, obj_align);
 
-        const slab_size = if (size <= small_slab_size)
-            mm.page_size
-        else
-            Slab.calc_slab_size(chunk_size);
+        const op = options.on_page orelse false;
+        const layout = Slab.calc_layout(size, chunk_size, obj_align, op);
 
         self.partial_slabs.init();
         self.free_slabs.init();
@@ -615,7 +690,8 @@ pub const Zone = struct {
         self.name = name;
         self.obj_size = size;
         self.alignment = obj_align;
-        self.slab_size = slab_size;
+        self.slab_size = layout.slab_size;
+        self.slab_capacity = layout.capacity;
         self.chunk_size = chunk_size;
         self.ctor = options.ctor;
         self.dtor = options.dtor;
@@ -633,6 +709,8 @@ pub const Zone = struct {
         self.flags.dont_touch = options.import != null;
         self.empty_mags_wma = 0;
         self.full_mags_wma = 0;
+
+        self.flags.off_page = layout.off_page;
 
         // SMR zones have to be FIFO so that the minimum sequence can be
         // obtained by checking the list head.
@@ -786,66 +864,69 @@ pub const Zone = struct {
                 // contains objects that are hotter in cache.
                 cpu.lock.release();
 
-                const raw_mag = try magazine_zone.alloc(
+                const raw_mag: ?*anyopaque = magazine_zone.alloc(
                     .{ .policy = opts.policy },
-                );
+                ) catch null;
 
                 const new_mag: ?*Magazine = @ptrCast(@alignCast(raw_mag));
+                const nm = new_mag orelse break;
 
-                if (new_mag) |nm| {
-                    const cnt = try self.import(
+                const cnt = self.import(
+                    self.arg,
+                    nm.rounds_ptr()[0..magazine_size.load()],
+                    self.chunk_size,
+                    opts.policy,
+                ) catch |err| {
+                    magazine_zone.free(nm);
+                    return err;
+                };
+
+                // We dropped the lock, now is a good time to reload the CPU
+                // in case we got migrated.
+                cpu = &self.cpus[ke.cpu.current()].value;
+                cpu.lock.acquire();
+
+                if (cpu.alloc == null) {
+                    cpu.alloc = nm;
+                    cpu.alloc_rounds = @intCast(cnt);
+                    continue;
+                } else {
+                    // We lost the race. If the magazine we got was fully
+                    // filled,  then put it in the depot.
+                    // Otherwise, dispose of it.
+                    if (cnt == magazine_size.load()) {
+                        // Ensure this magazine isn't counted as a freed
+                        // one,  it is instantly reclaimable.
+                        nm.seq = ke.smr.seq_invalid;
+
+                        Depot.free(
+                            nm,
+                            &cpu.depot.full_mags,
+                            self.reuse_policy,
+                        );
+                        continue;
+                    }
+
+                    // Dispose of the partial magazine. This hopefully
+                    // happens very rarely, only when the lower layer is
+                    // genuinely in some kind of resource exhaustion, which
+                    // we'd probably detect sooner anyway.
+                    // XXX: a proper solution would be to keep track of how
+                    // many rounds a magazine has in the `Magazine` struct.
+                    // This should be fine for now though.
+
+                    cpu.lock.release();
+
+                    self.release(
                         self.arg,
-                        nm.rounds_ptr()[0..magazine_size.load()],
+                        nm.rounds_ptr()[0..cnt],
                         self.chunk_size,
-                        opts.policy,
                     );
 
-                    // We dropped the lock, now is a good time to reload the CPU
-                    // in case we got migrated.
-                    cpu = &self.cpus[ke.cpu.current()].value;
-                    cpu.lock.acquire();
+                    magazine_zone.free(nm);
 
-                    if (cpu.alloc == null) {
-                        cpu.alloc = nm;
-                        cpu.alloc_rounds = @intCast(cnt);
-                        continue;
-                    } else {
-                        // We lost the race. If the magazine we got was fully
-                        // filled,  then put it in the depot.
-                        // Otherwise, dispose of it.
-                        if (cnt == magazine_size.load()) {
-                            // Ensure this magazine isn't counted as a freed
-                            // one,  it is instantly reclaimable.
-                            nm.seq = ke.smr.seq_invalid;
-
-                            Depot.free(
-                                nm,
-                                &cpu.depot.full_mags,
-                                self.reuse_policy,
-                            );
-                            continue;
-                        }
-
-                        // Dispose of the partial magazine. This hopefully
-                        // happens very rarely, only when the lower layer is
-                        // genuinely in some kind of resource exhaustion, which
-                        // we'd probably detect sooner anyway.
-                        // XXX: a proper solution would be to keep track of how
-                        // many rounds a magazine has in the `Magazine` struct.
-                        // This should be fine for now though.
-
-                        cpu.lock.release();
-
-                        self.release(
-                            self.arg,
-                            nm.rounds_ptr()[0..cnt],
-                            self.chunk_size,
-                        );
-                        magazine_zone.free(raw_mag);
-
-                        // Fallback to single object alloc.
-                        break;
-                    }
+                    // Fallback to single object alloc.
+                    break;
                 }
             }
         }
@@ -1017,15 +1098,16 @@ pub const Zone = struct {
             mm.page_size,
         );
 
-        const slab: *Slab = if (self.obj_size > small_slab_size) blk: {
+        const slab: *Slab = if (self.flags.off_page) blk: {
             const vpe = mmp.Vpn.from_vaddr(page_va).to_vpe();
             const tag, const desc = vpe.get();
             assert(tag == .Slab);
             break :blk @ptrCast(@alignCast(desc));
         } else @ptrFromInt(page_va);
 
-        const was_full = slab.refcount == slab.capacity;
-        const idx = (@intFromPtr(obj) - slab.base) / self.chunk_size;
+        const was_full = slab.refcount == self.slab_capacity;
+        const idx = (@intFromPtr(obj) - self.slab_base(slab)) / self.chunk_size;
+
         slab.bitmap_free(idx);
         slab.refcount -= 1;
 
@@ -1082,15 +1164,16 @@ pub const Zone = struct {
                 slab = @fieldParentPtr("link", self.partial_slabs.first());
             }
 
-            while (slab.refcount != slab.capacity and i < requested) {
-                const idx = slab.bitmap_alloc() orelse unreachable;
+            while (slab.refcount != self.slab_capacity and i < requested) {
+                const idx = slab.bitmap_alloc(self.slab_capacity) orelse
+                    unreachable;
                 const buf: *anyopaque = @ptrFromInt(
-                    slab.base + idx * self.chunk_size,
+                    self.slab_base(slab) + idx * self.chunk_size,
                 );
 
                 slab.refcount += 1;
 
-                if (slab.refcount == slab.capacity) {
+                if (slab.refcount == self.slab_capacity) {
                     slab.link.remove();
                 }
 
@@ -1481,20 +1564,32 @@ pub const Zone = struct {
         mmp.phys.free(phys);
     }
 
-    fn slab_create_small(self: *Zone, policy: mm.WaitPolicy) mm.Error!*Slab {
-        const buf = try alloc_page(policy);
+    fn slab_base(self: *Zone, slab: *Slab) r.VAddr {
+        if (!self.flags.off_page) {
+            const meta_end = @intFromPtr(slab) + @sizeOf(Slab) +
+                Slab.bitmap_bytes(self.slab_capacity);
 
-        const capacity = Slab.calc_capacity(self.chunk_size, self.alignment);
+            return std.mem.alignForward(usize, meta_end, self.alignment);
+        }
+
+        return slab.vpn.to_vaddr();
+    }
+
+    fn slab_create_onpage(self: *Zone, policy: mm.WaitPolicy) mm.Error!*Slab {
+        const buf = try alloc_page(policy);
+        const capacity = self.slab_capacity;
 
         // Slab info is located at the beginning of the page.
         var slab: *Slab = @ptrCast(@alignCast(buf));
 
         slab.alloc_rr = 0;
         slab.refcount = 0;
-        slab.capacity = @intCast(capacity);
+        slab.vpn = undefined;
+
         const meta_end = @intFromPtr(slab) + @sizeOf(Slab) +
             Slab.bitmap_bytes(capacity);
-        slab.base = std.mem.alignForward(usize, meta_end, self.alignment);
+
+        const base = std.mem.alignForward(usize, meta_end, self.alignment);
 
         const bm = slab.bitmap();
         const full_words = capacity / 64;
@@ -1505,9 +1600,7 @@ pub const Zone = struct {
         }
 
         for (0..capacity) |i| {
-            const obj: *anyopaque = @ptrFromInt(
-                slab.base + i * self.chunk_size,
-            );
+            const obj: *anyopaque = @ptrFromInt(base + i * self.chunk_size);
             if (is_poison_enabled) {
                 fill_with_poison(obj, self.obj_size, free_poison);
             }
@@ -1516,24 +1609,13 @@ pub const Zone = struct {
         return slab;
     }
 
-    fn slab_create_large(self: *Zone, policy: mm.WaitPolicy) mm.Error!*Slab {
-        const capacity = (self.slab_size) / self.chunk_size;
+    fn slab_create_offpage(self: *Zone, policy: mm.WaitPolicy) mm.Error!*Slab {
+        const capacity = self.slab_capacity;
         const buf = try mmp.heap.alloc(self.slab_size, policy);
+        errdefer mmp.heap.free(@intFromPtr(buf), self.slab_size);
 
-        const chunk =
-            switch (policy) {
-                inline else => |pol| blk: {
-                    const val = kalloc.alloc(
-                        u8,
-                        @sizeOf(Slab) + Slab.bitmap_bytes(capacity),
-                        pol,
-                    );
-
-                    break :blk if (pol == .DontWaitForMemory) try val else val;
-                },
-            };
-
-        var ret: *Slab = @ptrCast(@alignCast(chunk));
+        const raw_slab = try slab_meta_zone.alloc(.{ .policy = policy });
+        var ret: *Slab = @ptrCast(@alignCast(raw_slab));
 
         // Mark the bitmap as all free.
         const bm = ret.bitmap();
@@ -1543,9 +1625,10 @@ pub const Zone = struct {
         const rem = capacity % 64;
         if (rem > 0) bm[full_words] = (@as(u64, 1) << @intCast(rem)) - 1;
 
+        const base = @intFromPtr(buf);
+
         ret.link = undefined;
-        ret.base = @intFromPtr(buf);
-        ret.capacity = @intCast(capacity);
+        ret.vpn = mmp.Vpn.from_vaddr(base);
         ret.refcount = 0;
         ret.alloc_rr = 0;
 
@@ -1556,7 +1639,7 @@ pub const Zone = struct {
         }
 
         for (0..capacity) |i| {
-            const obj: *anyopaque = @ptrFromInt(ret.base + i * self.chunk_size);
+            const obj: *anyopaque = @ptrFromInt(base + i * self.chunk_size);
 
             if (is_poison_enabled) {
                 fill_with_poison(obj, self.obj_size, free_poison);
@@ -1567,19 +1650,17 @@ pub const Zone = struct {
     }
 
     fn slab_create(self: *Zone, policy: mm.WaitPolicy) mm.Error!*Slab {
-        if (self.obj_size <= small_slab_size) {
-            return self.slab_create_small(policy);
+        if (!self.flags.off_page) {
+            return self.slab_create_onpage(policy);
         } else {
-            return self.slab_create_large(policy);
+            return self.slab_create_offpage(policy);
         }
     }
 
     fn slab_destroy(self: *Zone, slab: *Slab) void {
-        if (self.obj_size > small_slab_size) {
-            const base = slab.base;
-            const alloc_size = @sizeOf(Slab) + Slab.bitmap_bytes(slab.capacity);
-            kalloc.free(@as([*]u8, @ptrCast(slab))[0..alloc_size]);
-
+        if (self.flags.off_page) {
+            const base = slab.vpn.to_vaddr();
+            slab_meta_zone.free(slab);
             mm.heap.free(base, self.slab_size);
         } else {
             free_page(@ptrFromInt(
@@ -1817,9 +1898,13 @@ pub fn early_init() linksection(r.init) void {
     magazine_zone.init(
         "magazine",
         @sizeOf(Magazine) + magazine_size.load() * @sizeOf(*anyopaque),
-        .{
-            .magazines = false,
-        },
+        .{ .magazines = false, .on_page = true },
+    );
+
+    slab_meta_zone.init(
+        "slab_meta",
+        off_page_meta_size,
+        .{ .on_page = true },
     );
 }
 
@@ -1854,7 +1939,6 @@ pub fn late_init() linksection(r.init) void {
     }
 
     zone_list_lock.release();
-
     magazines_initialized = true;
 
     smr_zone.init("SMR", .{});
