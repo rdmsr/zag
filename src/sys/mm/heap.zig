@@ -27,6 +27,8 @@ pub fn alloc(size: usize, policy: mm.WaitPolicy) mm.Error!*anyopaque {
     };
 
     mmp.kernel_space.lock.acquire();
+    defer mmp.kernel_space.lock.release();
+
     const npages = size / mm.page_size;
 
     for (0..npages) |i| {
@@ -46,7 +48,6 @@ pub fn alloc(size: usize, policy: mm.WaitPolicy) mm.Error!*anyopaque {
         };
 
         mmp.kernel_space.lock.acquire();
-
         pte.* = mmp.impl.make_leaf_pte(
             page,
             .{ .read = true, .write = true },
@@ -56,7 +57,6 @@ pub fn alloc(size: usize, policy: mm.WaitPolicy) mm.Error!*anyopaque {
 
     try mmp.vpndb.create_vpes(addr, npages, policy);
 
-    mmp.kernel_space.lock.release();
     return @ptrFromInt(addr);
 }
 

@@ -115,6 +115,7 @@ pub fn create_vpes(
                 );
             } else {
                 // Someone else beat us to it.
+                mm.phys.free(pa);
             }
         };
     }
