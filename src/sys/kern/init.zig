@@ -2,6 +2,9 @@
 
 const config = @import("config");
 const std = @import("std");
+const dst = @import("dst");
+const rtl = @import("rtl");
+
 const r = @import("root");
 const pl = r.pl;
 const ke = r.ke;
@@ -48,6 +51,30 @@ export fn kmain(boot_info: *r.BootInfo) callconv(.c) void {
 fn init() linksection(r.init) void {
     ke.ncpus = 1;
     kep.impl.early_init();
+
+    if (config.dst) {
+        const cline = r.boot_info.cmdline orelse @panic("dst needs seed");
+        const seed = rtl.cmdline.get_number(u64, cline, "seed") catch {
+            @panic("dst: no seed specified");
+        };
+
+        const obj = struct {
+            pub fn disable_ints() bool {
+                return kep.impl.disable_interrupts();
+            }
+
+            pub fn restore_ints(a: bool) void {
+                kep.impl.restore_interrupts(a);
+            }
+        };
+
+        dst.init(
+            seed,
+            obj.disable_ints,
+            obj.restore_ints,
+        );
+    }
+
     kep.tunable.init();
 
     bv.init(r.boot_info);

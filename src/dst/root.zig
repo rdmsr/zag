@@ -1,7 +1,7 @@
 //! Deterministic Simulation Testing (DST) root.
 //!
-//! ## Intro
-//! --------
+//! Intro
+//! -----
 //! DST is a technique from the database world applied on the kernel to weed out
 //! robustness bugs. The basic idea is to shim all the external events into
 //! deterministic states which are seeded by a single seed, faults are then
@@ -10,8 +10,8 @@
 //! run to succeed. Most of the determinism comes from testing using qemu's
 //! icount flag.
 //!
-//! ## Implementation
-//! -----------------
+//! Implementation
+//! --------------
 //! This module implements all the common functionality related to DST, and is
 //! called by the kernel's entry point when configured for testing.
 //! Everything is single-threaded as to avoid complexities on that front,
@@ -29,9 +29,15 @@ const config = @import("config");
 const rtl = @import("rtl");
 const Prng = @import("prng.zig");
 
+const DisableInts = *const fn () bool;
+const RestoreInts = *const fn (state: bool) void;
+
 const Simulation = struct {
     seed: u64,
     prng: Prng,
+
+    disable_ints: DisableInts,
+    restore_ints: RestoreInts,
 };
 
 const BuggifyPoint = struct {
@@ -44,10 +50,12 @@ const buggifies = rtl.LinkerSetType("buggify", *BuggifyPoint);
 
 pub const log = std.log.scoped(.dst);
 
-/// Returns true randomly to inject faults.
+/// Returns true randomly to inject faults with a given probability.
 /// Should be checked alongside error conditions to randomly trigger them.
-/// By default, a given point has a 25% x 25% = 6.25% chance of triggering.
-pub fn buggify(comptime src: std.lang.SourceLocation) bool {
+pub fn buggify_with_prob(
+    comptime src: std.lang.SourceLocation,
+    comptime prob: Prng.Ratio,
+) bool {
     if (!config.dst) return false;
 
     const S = struct {
@@ -61,10 +69,18 @@ pub fn buggify(comptime src: std.lang.SourceLocation) bool {
         _ = buggifies.insert(&S.point);
     }
 
-    const enabled = @as(*volatile bool, &S.point.enabled).*;
+    if (!@as(*volatile bool, &S.point.enabled).*) return false;
 
-    // If enabled, return true 25% of the time.
-    return enabled and sim.prng.chance(.{ .numerator = 1, .denominator = 4 });
+    const ints = sim.disable_ints();
+    defer sim.restore_ints(ints);
+    return sim.prng.chance(prob);
+}
+
+/// Returns true randomly to inject faults.
+/// Should be checked alongside error conditions to randomly trigger them.
+/// By default, a given point has a 25% x 25% = 6.25% chance of triggering.
+pub fn buggify(comptime src: std.lang.SourceLocation) bool {
+    return buggify_with_prob(src, .{ .numerator = 1, .denominator = 4 });
 }
 
 /// Get the current DST seed.
@@ -72,10 +88,16 @@ pub fn seed() u64 {
     return sim.seed;
 }
 
-pub fn init(init_seed: u64) void {
+pub fn init(
+    init_seed: u64,
+    disable_ints: DisableInts,
+    restore_ints: RestoreInts,
+) void {
     sim = .{
         .seed = init_seed,
         .prng = .from_seed(init_seed),
+        .disable_ints = disable_ints,
+        .restore_ints = restore_ints,
     };
 }
 
