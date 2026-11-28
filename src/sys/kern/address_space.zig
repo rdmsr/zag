@@ -199,7 +199,7 @@ pub fn submit(state: ShootdownState, target_mask: ke.CpuMask) !void {
     flush_range(state.base, state.npages);
 
     if (target_mask.is_all(false)) {
-        return;
+        return error.AllDone;
     }
 
     // Get a slot and fill it.
