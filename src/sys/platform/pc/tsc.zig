@@ -5,10 +5,12 @@ const amd64 = @import("arch");
 const rtl = @import("rtl");
 const r = @import("root");
 const ke = r.ke;
+const pl = r.pl;
+const plp = pl.private;
 
 const log = std.log.scoped(.@"amd64/tsc");
 
-pub var tsc_timer: ke.TimeCounter = .{
+pub var tsc_timer: plp.TimeCounter = .{
     .name = "TSC",
     .quality = 100,
     .frequency = 0,
@@ -24,7 +26,7 @@ pub fn init() linksection(r.init) void {
             "invariant TSC not supported (get a new PC), using fallback",
             .{},
         );
-        if (ke.time.best()) |best| {
+        if (plp.time.best()) |best| {
             log.info("using {s} as timecounter source", .{best.name});
         }
         return;
@@ -43,12 +45,12 @@ pub fn init() linksection(r.init) void {
         );
         tsc_timer.frequency = tsc_freq;
 
-        ke.time.register_source(&tsc_timer);
+        plp.time.register_source(&tsc_timer);
         return;
     }
 
     // Fallback to the other best time source to calibrate.
-    const best = ke.time.best() orelse return;
+    const best = plp.time.best() orelse return;
 
     const calib_cost_runs = 5;
     var calib_cost: u64 = 0;
@@ -56,7 +58,7 @@ pub fn init() linksection(r.init) void {
     // Calculate how many ticks it costs to call tc_sleep.
     for (0..calib_cost_runs) |_| {
         const start = amd64.rdtsc();
-        ke.time.sleep(rtl.Duration.ns(0));
+        plp.time.sleep(rtl.Duration.ns(0));
         const end = amd64.rdtsc();
         calib_cost += (end - start);
     }
@@ -72,7 +74,7 @@ pub fn init() linksection(r.init) void {
 
     for (0..runs) |i| {
         const start = amd64.rdtsc();
-        ke.time.sleep(calib_time);
+        plp.time.sleep(calib_time);
         const end = amd64.rdtsc();
         freqs[i] = (end - start - calib_cost) *
             (std.time.ns_per_s / calib_time.value);
@@ -85,7 +87,7 @@ pub fn init() linksection(r.init) void {
 
     tsc_timer.frequency = sum / (runs - 2);
 
-    ke.time.register_source(&tsc_timer);
+    plp.time.register_source(&tsc_timer);
 
     log.info("frequency calibrated using {s}: {}.{} MHz", .{
         best.name,

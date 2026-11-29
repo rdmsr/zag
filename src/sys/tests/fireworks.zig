@@ -7,6 +7,7 @@ const mm = r.mm;
 const ps = r.ps;
 const bv = r.bv;
 const dst = r.vf.dst;
+const pl = r.pl;
 
 const config = @import("config");
 
@@ -44,7 +45,7 @@ fn plot_pixel(x: i64, y: i64, color: u32) void {
 }
 
 fn rand_tsc_based() u32 {
-    const tsc = ke.time.read_time().value;
+    const tsc = pl.read_time().value;
     const lo: u32 = @truncate(tsc);
     const hi: u32 = @truncate(tsc >> 32);
     return lo ^ hi;
@@ -127,7 +128,7 @@ const particle_delay = 16;
 
 fn particle_continuation(param: ?*anyopaque) void {
     const data: *FireworkData = @ptrCast(@alignCast(param));
-    data.sleep_start = ke.time.read_time().value;
+    data.sleep_start = pl.read_time().value;
 
     plot_pixel(@intCast(data.x), @intCast(data.y), background_color);
     data.i += particle_delay;
@@ -184,7 +185,7 @@ fn particle(param: ?*anyopaque) void {
 
     plot_pixel(@intCast(data.x), @intCast(data.y), data.color);
 
-    data.sleep_start = ke.time.read_time().value;
+    data.sleep_start = pl.read_time().value;
 
     sleep(particle_delay, .{
         .func = particle_continuation,

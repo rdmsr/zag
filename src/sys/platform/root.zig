@@ -11,7 +11,12 @@ pub const impl = switch (config.arch) {
     else => @compileError("unsupported architecture"),
 };
 
+pub const private = @import("private.zig");
+const p = private;
+
 pub const acpi = @import("acpi/root.zig");
+
+pub const read_time = p.time.read_time;
 
 const ImplSchema = struct {
     pub const name: []const u8 = undefined;

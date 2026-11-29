@@ -11,7 +11,6 @@ pub const SpinLock = p.spinlock.SpinLock;
 pub const QSpinLock = p.spinlock.QSpinLock;
 pub const Thread = p.thread.Thread;
 pub const Dpc = p.dpc.Dpc;
-pub const TimeCounter = p.time.TimeCounter;
 pub const Timer = p.timer.Timer;
 pub const Console = p.log.Console;
 pub const CpuLocalType = p.cpu.CpuLocalType;
@@ -62,13 +61,6 @@ pub const thread = struct {
 
 pub const dpc = struct {
     pub const enqueue = p.dpc.enqueue;
-};
-
-pub const time = struct {
-    pub const register_source = p.time.register_source;
-    pub const read_time = p.time.read_time;
-    pub const best = p.time.best;
-    pub const sleep = p.time.sleep;
 };
 
 pub const sched = struct {

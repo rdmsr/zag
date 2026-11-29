@@ -5,9 +5,10 @@ const r = @import("root");
 const std = @import("std");
 const mm = r.mm;
 const ke = r.ke;
+const plp = r.pl.private;
 
 var pvclock_src: kvm.PVClockSource = undefined;
-var pvclock_tc: ke.TimeCounter = .{
+var pvclock_tc: plp.TimeCounter = .{
     .name = "pvclock",
     .quality = 75,
     .frequency = std.time.ns_per_s,
@@ -20,7 +21,7 @@ var pvclock_tc: ke.TimeCounter = .{
 pub fn init() linksection(r.init) void {
     const page = mm.phys.alloc();
     pvclock_src = kvm.PVClockSource.init(page, mm.p2v(page));
-    ke.time.register_source(&pvclock_tc);
+    plp.time.register_source(&pvclock_tc);
 }
 
 fn read_pvclock() u64 {

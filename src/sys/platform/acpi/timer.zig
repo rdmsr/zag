@@ -1,11 +1,13 @@
 //! PM timer driver.
-const r = @import("root");
 const std = @import("std");
 
-const acpi = r.pl.acpi;
+const r = @import("root");
+const pl = r.pl;
+const plp = pl.private;
+const acpi = pl.acpi;
 const ke = r.ke;
 
-var pm_timer: ke.TimeCounter = .{
+var pm_timer: plp.TimeCounter = .{
     .name = "ACPI",
     .quality = 25,
     .frequency = 3579545, // 3.579545 MHz
@@ -47,7 +49,7 @@ pub fn init(fadt: *acpi.Fadt) linksection(r.init) void {
         pm_timer.mask = std.math.maxInt(u32);
     }
 
-    ke.time.register_source(&pm_timer);
+    plp.time.register_source(&pm_timer);
 }
 
 fn read_timer() u64 {

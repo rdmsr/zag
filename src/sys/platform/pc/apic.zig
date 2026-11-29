@@ -2,8 +2,11 @@
 const std = @import("std");
 const amd64 = @import("arch");
 const rtl = @import("rtl");
-const r = @import("root");
 const tsc = @import("tsc.zig");
+
+const r = @import("root");
+const pl = r.pl;
+const plp = pl.private;
 const acpi = r.pl.acpi;
 const mm = r.mm;
 const ke = r.ke;
@@ -172,7 +175,7 @@ fn lapic_calibrate(ms: u64) u64 {
     write(.LvtTimer, (1 << 16));
     write(.TimerInitialCount, std.math.maxInt(u32));
 
-    ke.time.sleep(rtl.Duration.ms(ms));
+    plp.time.sleep(rtl.Duration.ms(ms));
 
     const ticks = std.math.maxInt(u32) - read(.TimerCurrentCount);
 

@@ -1,11 +1,13 @@
 //! HPET driver.
-const r = @import("root");
 const std = @import("std");
-const acpi = r.pl.acpi;
+const r = @import("root");
+const pl = r.pl;
+const plp = pl.private;
+const acpi = pl.acpi;
 const mm = r.mm;
 const ke = r.ke;
 
-var hpet_timer: ke.TimeCounter = .{
+var hpet_timer: plp.TimeCounter = .{
     .name = "HPET",
     .quality = 50,
     .frequency = 0, // Filled at runtime
@@ -34,7 +36,7 @@ pub fn init(hpet: *acpi.HpetTable) linksection(r.init) void {
     // Enable timer.
     r.mmio_write(u64, @intFromPtr(&hpet_regs.general_configuration), 1);
 
-    ke.time.register_source(&hpet_timer);
+    plp.time.register_source(&hpet_timer);
 }
 
 fn read_hpet() u64 {

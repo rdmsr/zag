@@ -7,6 +7,8 @@ const config = @import("config");
 const mm = r.mm;
 const ke = r.ke;
 const kep = ke.private;
+const plp = r.pl.private;
+
 const amd64 = @import("arch");
 
 const log = std.log.scoped(.smp);
@@ -163,9 +165,9 @@ pub fn init() linksection(r.init) void {
 
         // Send the INIT-SIPI-SIPI sequence to start the AP.
         apic.send_init(apic_id);
-        ke.time.sleep(init_delay);
+        plp.time.sleep(init_delay);
         apic.send_sipi(apic_id, 0x08);
-        ke.time.sleep(sipi_delay);
+        plp.time.sleep(sipi_delay);
         apic.send_sipi(apic_id, 0x08);
     }
 

@@ -90,7 +90,7 @@ pub const Timer = struct {
         defer cpu.lock.release_no_ipl();
 
         // Initialize the timer.
-        timer.deadline = ke.time.read_time().add(duration);
+        timer.deadline = pl.read_time().add(duration);
 
         timer.cpu = cpu;
         timer.dpc = opts.dpc;
@@ -166,7 +166,7 @@ pub fn clock() void {
     // Check for overflows.
     // This is fine to call a lot, as the function only gets expensive
     // (i.e seqlock store) when an overflow actually happens.
-    kep.time.update_overflow();
+    pl.private.time.update_overflow();
 }
 
 // Called in a DPC when a timer has expired.
@@ -175,7 +175,7 @@ fn handle_expiry(_: *ke.Dpc, _: ?*anyopaque) void {
     const cpu = percpu.local();
 
     while (true) {
-        const curtime = ke.time.read_time();
+        const curtime = pl.read_time();
 
         cpu.lock.acquire_no_ipl();
 
@@ -193,7 +193,7 @@ fn handle_expiry(_: *ke.Dpc, _: ?*anyopaque) void {
         if (timer.deadline.value > curtime.value and
             timer.deadline.value - curtime.value > std.time.ns_per_ms)
         {
-            const now = ke.time.read_time();
+            const now = pl.read_time();
             if (timer.deadline.value > now.value and
                 timer.deadline.value - now.value > std.time.ns_per_ms)
             {

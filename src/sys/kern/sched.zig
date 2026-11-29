@@ -336,7 +336,7 @@ fn pelt_do_decay(val: u64, n: u64) u64 {
 }
 
 fn pelt_update(avg: *Average, runnable: bool) void {
-    const now = ke.time.read_time();
+    const now = pl.read_time();
     const new_delta = now.to_us() - avg.last_update.to_us();
 
     if (new_delta == 0) return;
@@ -416,7 +416,7 @@ fn attach_load_avg(cpu: *PerCpu, td: *ke.Thread) void {
     if (!tracks_load_avg(td)) return;
 
     if (td.avg.last_update.value == 0) {
-        td.avg.last_update = ke.time.read_time();
+        td.avg.last_update = pl.read_time();
     } else {
         pelt_update_td(td, null, false);
     }
@@ -1095,7 +1095,7 @@ fn do_switch(cur: *ke.Thread, next: *ke.Thread) void {
     current_thread.local().* = next;
     next.last_cpu = ke.cpu.current();
 
-    const time = ke.time.read_time();
+    const time = pl.read_time();
     const now_us = time.to_us();
 
     if (tracks_load_avg(cur)) {
@@ -1235,7 +1235,7 @@ pub fn clock(_: *ke.Dpc, _: ?*anyopaque) void {
 
     const curtd = current_thread.local().* orelse return;
 
-    const now = ke.time.read_time();
+    const now = pl.read_time();
     const now_us = now.to_us();
 
     curtd.lock.acquire_no_ipl();
@@ -1449,7 +1449,7 @@ pub fn unblock_locked(td: *ke.Thread) void {
     assert(td.lock.is_locked());
     assert(td.state.load(.monotonic) == .Blocked);
 
-    const now = ke.time.read_time();
+    const now = pl.read_time();
 
     const now_us = now.to_us();
     const delta = (now_us - td.acct.stamp);
