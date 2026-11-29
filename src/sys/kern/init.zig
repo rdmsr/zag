@@ -51,6 +51,7 @@ export fn kmain(boot_info: *r.BootInfo) callconv(.c) void {
 fn init() linksection(r.init) void {
     ke.ncpus = 1;
     kep.impl.early_init();
+    bv.init(r.boot_info);
     kep.log.init();
 
     if (config.dst) {
@@ -80,7 +81,6 @@ fn init() linksection(r.init) void {
 
     kep.tunable.init();
 
-    bv.init(r.boot_info);
     std.log.info("Welcome to the machine", .{});
     pl.early_init();
     kep.thread.init();

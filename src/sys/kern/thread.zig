@@ -394,7 +394,9 @@ const Cpu = struct {
 /// Note that this is in addition to the global minimum of `ncpus` stacks.
 /// Keep this low for minimal memory overhead, but potentially
 /// increased latency.
-const excess_stacks = ke.TunableType(u32, 1, "ke.thread.excess_stacks");
+const excess_stacks = ke.TunableType(u32, 1, "ke.thread.excess_stacks", .{
+    .bug_choices = &.{ 0, 1, 4 },
+});
 
 var global_depot_lock: ke.SpinLock = undefined;
 var global_depot: Depot = .{};

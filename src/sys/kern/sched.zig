@@ -115,6 +115,7 @@ const sched_migration_cost = ke.TunableType(
     u64,
     500,
     "sched_migration_cost_us",
+    .{ .bug_choices = &.{ 0, 500, 100_000 } },
 );
 const steal_threshold = 1;
 const pct_window_target = 10 * std.time.us_per_s;

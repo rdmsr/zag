@@ -22,7 +22,9 @@ const ps = r.ps;
 const mm = r.mm;
 
 /// Maximum number of additional threads created per pool.
-const max_dynamic_threads = ke.TunableType(u8, 4, "ex.work.max_dynamic");
+const max_dynamic_threads = ke.TunableType(u8, 4, "ex.work.max_dynamic", .{
+    .bug_choices = &.{ 0, 1, 4, 8 },
+});
 
 var pool_manager_event: ke.Event = undefined;
 

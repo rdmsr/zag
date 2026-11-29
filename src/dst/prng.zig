@@ -112,10 +112,8 @@ pub fn range_inclusive(prng: *Prng, Int: type, min: Int, max: Int) Int {
 pub fn int(prng: *Prng, Int: type) Int {
     comptime assert(@typeInfo(Int).int.signedness == .unsigned);
     if (Int == u64) return prng.next();
-    if (@sizeOf(Int) < @sizeOf(u64)) return @truncate(prng.next());
-    var result: std.meta.Int(.unsigned, @sizeOf(Int) * 8) = undefined;
-    prng.fill(std.mem.asBytes(&result));
-    return @truncate(result);
+    if (@sizeOf(Int) <= @sizeOf(u64)) return @truncate(prng.next());
+    @compileError("Prng.int only supports integers up to 64 bits");
 }
 
 /// Returns true with probability 0.5.

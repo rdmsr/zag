@@ -28,6 +28,7 @@ const config = @import("config");
 
 const rtl = @import("rtl");
 const Prng = @import("prng.zig");
+pub const Ratio = Prng.Ratio;
 
 const DisableInts = *const fn () bool;
 const RestoreInts = *const fn (state: bool) void;
@@ -88,6 +89,47 @@ pub fn buggify_rarely(comptime src: std.lang.SourceLocation) bool {
     return buggify_with_prob(src, .{ .numerator = 1, .denominator = 10 });
 }
 
+/// Returns true with the given rational probability using the DST PRNG.
+pub fn prng_chance(prob: Ratio) bool {
+    if (!config.dst) return false;
+    const ints = sim.disable_ints();
+    defer sim.restore_ints(ints);
+    return sim.prng.chance(prob);
+}
+
+/// Returns a random boolean from the DST PRNG.
+pub fn prng_bool() bool {
+    if (!config.dst) return false;
+    const ints = sim.disable_ints();
+    defer sim.restore_ints(ints);
+    return sim.prng.boolean();
+}
+
+/// Returns a uniform index in `[0, len - 1]` from the DST PRNG.
+pub fn prng_index(len: usize) usize {
+    assert(len > 0);
+    const ints = sim.disable_ints();
+    defer sim.restore_ints(ints);
+    return sim.prng.int_inclusive(usize, len - 1);
+}
+
+/// Returns a uniform integer in `[min, max]` from the DST PRNG.
+pub fn prng_range(comptime T: type, min: T, max: T) T {
+    assert(min <= max);
+    const info = @typeInfo(T).int;
+    const ints = sim.disable_ints();
+    defer sim.restore_ints(ints);
+
+    if (info.signedness == .unsigned) {
+        return sim.prng.range_inclusive(T, min, max);
+    }
+
+    const U = @Int(.unsigned, info.bits);
+    const span: U = @bitCast(max -% min);
+    const off = sim.prng.int_inclusive(U, span);
+    return @bitCast(@as(U, @bitCast(min)) +% off);
+}
+
 /// Get the current DST seed.
 pub fn seed() u64 {
     return sim.seed;
@@ -109,10 +151,23 @@ pub fn init(
 /// Start sprinkling chaos everywhere.
 pub fn enable() void {
     const points = buggifies.elems();
+    var count: usize = 0;
 
     for (points) |point| {
         // Enable a given point 25% of the time.
         const enabled = sim.prng.chance(.{ .numerator = 1, .denominator = 4 });
         point.*.enabled = enabled;
+        if (enabled) count += 1;
+    }
+
+    log.info("enabled {}/{} buggify points:", .{ count, points.len });
+    for (points) |point| {
+        if (point.*.enabled) {
+            log.info("  {s}:{} ({s})", .{
+                point.*.src.file,
+                point.*.src.line,
+                point.*.src.fn_name,
+            });
+        }
     }
 }
