@@ -13,6 +13,9 @@ pub const tests = @import("tests/root.zig");
 pub const bv = @import("bootvid/bootvid.zig");
 pub const vf = @import("verif/root.zig");
 
+pub const tunable = @import("tunable.zig");
+pub const TunableType = tunable.TunableType;
+
 const config = @import("config");
 
 pub const init = ".text.init";

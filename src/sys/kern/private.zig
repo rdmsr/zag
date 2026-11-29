@@ -184,7 +184,6 @@ pub const turnstile = @import("turnstile.zig");
 pub const mutex = @import("mutex.zig");
 pub const queue = @import("queue.zig");
 pub const address_space = @import("address_space.zig");
-pub const tunable = @import("tunable.zig");
 pub const smr = @import("smr.zig");
 pub const ipi = @import("ipi.zig");
 pub const process = @import("process.zig");

@@ -112,7 +112,7 @@ const interactivity_threshold = 30;
 const scaling_factor = 50;
 const preempt_threshold = @backingInt(ke.Priority.LowRealtime);
 const balance_interval = @as(u64, config.sched_balance_interval);
-const sched_migration_cost = ke.TunableType(
+const sched_migration_cost = r.TunableType(
     u64,
     500,
     "sched_migration_cost_us",

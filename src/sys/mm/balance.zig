@@ -15,7 +15,7 @@ const mmp = mm.private;
 
 const dst = r.vf.dst;
 
-const balance_interval = ke.TunableType(u32, 1000, "mm.balance.interval_ms", .{
+const balance_interval = r.TunableType(u32, 1000, "mm.balance.interval_ms", .{
     .bug_range = .{ .min = 50, .max = 500 },
 });
 

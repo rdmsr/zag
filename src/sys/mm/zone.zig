@@ -147,12 +147,12 @@ const off_page_meta_size = @sizeOf(Slab) +
     Slab.bitmap_bytes(max_off_page_capacity);
 
 /// Number of rounds in a magazine.
-const magazine_size = ke.TunableType(u8, 8, "mm.zone.mag_size", .{
+const magazine_size = r.TunableType(u8, 8, "mm.zone.mag_size", .{
     .bug_choices = &.{ 1, 2, 4, 8, 16 },
 });
 
 /// How much extra memory CPUs are allowed to keep around.
-const max_local_memory = ke.TunableType(
+const max_local_memory = r.TunableType(
     u32,
     @intCast(rtl.kib(128)),
     "mm.zone.max_local_mem",
@@ -166,7 +166,7 @@ const max_local_memory = ke.TunableType(
 );
 
 /// Number of contentions allowed per second before the depot grows.
-const depot_grow_level = ke.TunableType(
+const depot_grow_level = r.TunableType(
     u32,
     5 * wma_unit,
     "mm.zone.depot_grow_level",
@@ -174,7 +174,7 @@ const depot_grow_level = ke.TunableType(
 );
 
 /// Number of contentions allowed per second before the depot shrinks.
-const depot_shrink_level = ke.TunableType(
+const depot_shrink_level = r.TunableType(
     u32,
     wma_unit / 2,
     "mm.zone.depot_shrink_level",
@@ -182,12 +182,12 @@ const depot_shrink_level = ke.TunableType(
 );
 
 /// Number of excess magazines in a zone before they are trimmed.
-const excess_magazines = ke.TunableType(u32, 8, "mm.zone.excess_mags", .{
+const excess_magazines = r.TunableType(u32, 8, "mm.zone.excess_mags", .{
     .bug_choices = &.{ 0, 1, 4, 8 },
 });
 
 /// Excess memory in a zone before magazines are trimmed.
-const excess_memory = ke.TunableType(
+const excess_memory = r.TunableType(
     u32,
     @intCast(rtl.kib(16)),
     "mm.zone.excess_mem",

@@ -24,7 +24,6 @@ pub const Mutex = p.mutex.Mutex;
 pub const RwLock = p.rwlock.RwLock;
 pub const ReadToken = p.rwlock.ReadToken;
 pub const ShootdownState = p.address_space.ShootdownState;
-pub const TunableType = p.tunable.TunableType;
 pub const Priority = p.thread.Priority;
 pub const Stack = p.thread.Stack;
 pub const Continuation = p.thread.Continuation;

@@ -65,7 +65,7 @@ fn init() linksection(r.init) void {
         dst.init(seed);
     }
 
-    kep.tunable.init();
+    r.tunable.init();
 
     std.log.info("Welcome to the machine", .{});
     pl.early_init();
