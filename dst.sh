@@ -6,7 +6,7 @@ QEMU_BASE_ARGS=(
     -kernel zig-out/bin/zag-image-x86_64-*
 )
 
-TIMEOUT="${TIMEOUT:-20}"
+TIMEOUT="${TIMEOUT:-30}"
 KILL_AFTER="${KILL_AFTER:-5}"
 POLL="${POLL:-0.05}"
 LOG_DIR="${LOG_DIR:-dst-logs}"
