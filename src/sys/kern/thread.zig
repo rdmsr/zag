@@ -10,6 +10,8 @@ const kep = ke.private;
 const std = @import("std");
 const assert = std.debug.assert;
 
+const dst = @import("dst");
+
 pub const Priority = enum(u8) {
     /// Reserved for the idle thread.
     IdleThread = 0,
@@ -446,6 +448,8 @@ pub fn stack_cache_pop() ?usize {
     defer ke.ipl.lower(ipl);
 
     const cpu = &percpu.local().depot;
+
+    if (dst.buggify_rarely(@src())) return null;
 
     // Try to get a stack from the per-cpu depot.
     if (cpu.count != 0) {

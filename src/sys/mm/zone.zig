@@ -127,6 +127,8 @@ const kalloc = mm.kalloc;
 const std = @import("std");
 const assert = std.debug.assert;
 
+const dst = @import("dst");
+
 /// Interval at which we do housekeeping (working set update, reaping, etc.)
 pub const update_interval_s = 15;
 
@@ -793,7 +795,9 @@ pub const Zone = struct {
                     return buf;
                 }
 
-                if (cpu.free_rounds > 0 and self.smr == null) {
+                const bug = dst.buggify_rarely(@src());
+
+                if (cpu.free_rounds > 0 and self.smr == null and !bug) {
                     assert(cpu.free != null);
 
                     // Alloc magazine is empty. If the free magazine has items,
@@ -864,9 +868,10 @@ pub const Zone = struct {
                 // contains objects that are hotter in cache.
                 cpu.lock.release();
 
-                const raw_mag: ?*anyopaque = magazine_zone.alloc(
-                    .{ .policy = opts.policy },
-                ) catch null;
+                const raw_mag: ?*anyopaque = if (dst.buggify_rarely(@src()))
+                    null
+                else
+                    magazine_zone.alloc(.{ .policy = opts.policy }) catch null;
 
                 const new_mag: ?*Magazine = @ptrCast(@alignCast(raw_mag));
                 const nm = new_mag orelse break;
@@ -886,7 +891,7 @@ pub const Zone = struct {
                 cpu = &self.cpus[ke.cpu.current()].value;
                 cpu.lock.acquire();
 
-                if (cpu.alloc == null) {
+                if (cpu.alloc == null and !dst.buggify_rarely(@src())) {
                     cpu.alloc = nm;
                     cpu.alloc_rounds = @intCast(cnt);
                     continue;
@@ -1044,9 +1049,11 @@ pub const Zone = struct {
                 // hold times too lengthy.
                 cpu.lock.release();
 
-                const raw_mag = magazine_zone.alloc(
-                    .{ .policy = .DontWaitForMemory },
-                ) catch null;
+                const raw_mag = if (dst.buggify_rarely(@src()))
+                    null
+                else
+                    magazine_zone.alloc(.{ .policy = .DontWaitForMemory }) catch
+                        null;
 
                 const new_mag: ?*Magazine = @ptrCast(@alignCast(raw_mag));
 
@@ -1185,6 +1192,11 @@ pub const Zone = struct {
 
                 elems[i] = buf;
                 i += 1;
+
+                if (i < requested and dst.buggify(@src())) {
+                    self.lock.release();
+                    return i;
+                }
             }
         }
 
@@ -1290,7 +1302,6 @@ pub const Zone = struct {
         const should_trim = self.trim_needed();
 
         self.flags.trim_depot = false;
-
         self.depot_lock.release();
 
         if (should_trim) {
@@ -1674,6 +1685,8 @@ pub const Zone = struct {
         const head = list.head orelse return false;
         const smr = self.smr orelse return true;
 
+        if (dst.buggify(@src())) return false;
+
         return ke.smr.poll(smr, head.seq, false);
     }
 
@@ -1698,18 +1711,18 @@ pub const Zone = struct {
     /// can age, committing their deferred advances. Depot lock is held.
     fn smr_rotate_full(self: *Zone, smr: *ke.smr.Domain, cpu: *Cpu) void {
         const src = &cpu.depot.full_mags;
-        const dst = &self.depot.full_mags;
+        const dest = &self.depot.full_mags;
         const tail = src.tail orelse return;
 
         // Splice the whole list onto the zone depot.
-        if (dst.tail) |t| {
+        if (dest.tail) |t| {
             t.next = src.head;
         } else {
-            dst.head = src.head;
+            dest.head = src.head;
         }
 
-        dst.tail = tail;
-        dst.num += src.num;
+        dest.tail = tail;
+        dest.num += src.num;
 
         src.head = null;
         src.tail = null;
@@ -1729,6 +1742,8 @@ pub const Zone = struct {
         if (!self.depot_lock.try_acquire()) {
             // Register the contention.
             self.depot_lock.acquire();
+            self.depot_contention_cur += 1;
+        } else if (dst.buggify(@src())) {
             self.depot_contention_cur += 1;
         }
 
@@ -1782,6 +1797,8 @@ pub const Zone = struct {
         if (!self.depot_lock.try_acquire()) {
             // Register the contention.
             self.depot_lock.acquire();
+            self.depot_contention_cur += 1;
+        } else if (dst.buggify(@src())) {
             self.depot_contention_cur += 1;
         }
 

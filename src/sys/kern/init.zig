@@ -51,12 +51,15 @@ export fn kmain(boot_info: *r.BootInfo) callconv(.c) void {
 fn init() linksection(r.init) void {
     ke.ncpus = 1;
     kep.impl.early_init();
+    kep.log.init();
 
     if (config.dst) {
         const cline = r.boot_info.cmdline orelse @panic("dst needs seed");
         const seed = rtl.cmdline.get_number(u64, cline, "seed") catch {
             @panic("dst: no seed specified");
         };
+
+        dst.log.info("started with seed {x}", .{seed});
 
         const obj = struct {
             pub fn disable_ints() bool {
@@ -78,7 +81,6 @@ fn init() linksection(r.init) void {
     kep.tunable.init();
 
     bv.init(r.boot_info);
-    kep.log.init();
     std.log.info("Welcome to the machine", .{});
     pl.early_init();
     kep.thread.init();

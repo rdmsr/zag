@@ -504,6 +504,7 @@ pub const Arena = struct {
         var idx = orig_idx;
 
         if (!is_pow2) idx += 1;
+        if (!is_pow2 and dst.buggify(@src())) idx = freelist_count + 1;
 
         // Simply grab the first segment from the appropriate freelist
         // that can satisfy the request.
@@ -681,6 +682,9 @@ fn vmem_zone_import(
             if (i != 0) return i;
             return err;
         });
+
+        if (i > 0 and policy == .DontWaitForMemory and dst.buggify(@src()))
+            return i;
     }
 
     return elems.len;

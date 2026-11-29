@@ -83,6 +83,11 @@ pub fn buggify(comptime src: std.lang.SourceLocation) bool {
     return buggify_with_prob(src, .{ .numerator = 1, .denominator = 4 });
 }
 
+/// Like `buggify` but with a 10% probability.
+pub fn buggify_rarely(comptime src: std.lang.SourceLocation) bool {
+    return buggify_with_prob(src, .{ .numerator = 1, .denominator = 10 });
+}
+
 /// Get the current DST seed.
 pub fn seed() u64 {
     return sim.seed;

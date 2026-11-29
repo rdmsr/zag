@@ -11,6 +11,8 @@ const std = @import("std");
 const assert = std.debug.assert;
 const log = std.log.scoped(.@"mm/phys");
 
+const dst = @import("dst");
+
 // How aggressive is memory reclamation.
 const threshold_scale_factor = 10;
 
@@ -77,7 +79,9 @@ pub fn alloc() r.PAddr {
     _ = usable_memory.fetchSub(mm.page_size, .monotonic);
     free_pages -= 1;
 
-    if (free_pages < min_memory_threshold) {
+    if (free_pages < min_memory_threshold or
+        dst.buggify_with_prob(@src(), .percent(10)))
+    {
         low_memory_event.signal();
     }
 
@@ -89,6 +93,12 @@ pub fn alloc() r.PAddr {
 pub fn alloc_opts(opts: struct { policy: mm.WaitPolicy }) ?r.PAddr {
     const ipl = list_lock.acquire();
     defer list_lock.release(ipl);
+
+    if (opts.policy == .DontWaitForMemory and
+        dst.buggify_with_prob(@src(), .percent(10)))
+    {
+        return null;
+    }
 
     if (free_list.is_empty() and opts.policy == .DontWaitForMemory) {
         return null;

@@ -12,6 +12,8 @@ const ke = r.ke;
 const mm = r.mm;
 const ex = r.ex;
 
+const dst = @import("dst");
+
 const Entry = struct {
     string: [*]const u8,
     len: u32,

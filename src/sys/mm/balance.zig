@@ -13,6 +13,8 @@ const ke = r.ke;
 const mm = r.mm;
 const mmp = mm.private;
 
+const dst = @import("dst");
+
 const balance_interval = ke.TunableType(u32, 1000, "mm.balance.interval_ms");
 
 const stack_reap_interval = 5;
@@ -59,7 +61,12 @@ fn balance_manager(_: ?*anyopaque) void {
 
     while (true) {
         if (which == timeout) {
-            timer.set(rtl.Duration.ms(balance_interval.load()), .{});
+            const interval = if (dst.buggify(@src()))
+                100
+            else
+                balance_interval.load();
+
+            timer.set(rtl.Duration.ms(interval), .{});
         }
 
         which = ke.wait_any(
@@ -73,7 +80,7 @@ fn balance_manager(_: ?*anyopaque) void {
             reap_stacks();
             mm.zone.drain();
             mmp.phys.low_memory_event.reset();
-        } else if (which == timeout) {
+        } else if (which == timeout or dst.buggify(@src())) {
             stack_reap_time -= 1;
             zone_update_time -= 1;
 
