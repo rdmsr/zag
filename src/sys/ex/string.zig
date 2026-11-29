@@ -11,8 +11,7 @@ const r = @import("root");
 const ke = r.ke;
 const mm = r.mm;
 const ex = r.ex;
-
-const dst = @import("dst");
+const dst = r.vf.dst;
 
 const Entry = struct {
     string: [*]const u8,

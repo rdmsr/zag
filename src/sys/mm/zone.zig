@@ -121,13 +121,12 @@ const r = @import("root");
 const ke = r.ke;
 const mm = r.mm;
 const ex = r.ex;
+const dst = r.vf.dst;
 const mmp = mm.private;
 const kalloc = mm.kalloc;
 
 const std = @import("std");
 const assert = std.debug.assert;
-
-const dst = @import("dst");
 
 /// Interval at which we do housekeeping (working set update, reaping, etc.)
 pub const update_interval_s = 15;

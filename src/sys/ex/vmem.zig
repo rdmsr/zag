@@ -9,11 +9,10 @@ const mm = r.mm;
 const mmp = mm.private;
 const zone = mm.zone;
 const ke = r.ke;
+const dst = r.vf.dst;
 
 const std = @import("std");
 const assert = std.debug.assert;
-
-const dst = @import("dst");
 
 pub const Policy = enum {
     /// Use the smallest free segment that can satisfy the request.

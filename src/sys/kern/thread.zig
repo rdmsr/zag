@@ -5,12 +5,12 @@ const config = @import("config");
 
 const r = @import("root");
 const ke = r.ke;
+const vf = r.vf;
 const kep = ke.private;
+const dst = vf.dst;
 
 const std = @import("std");
 const assert = std.debug.assert;
-
-const dst = @import("dst");
 
 pub const Priority = enum(u8) {
     /// Reserved for the idle thread.
@@ -168,7 +168,7 @@ pub const Thread = struct {
     continuation: ?Continuation,
 
     /// Warden-related debugging data.
-    warden_data: kep.warden.HolderData,
+    warden_data: vf.warden.HolderData,
 
     /// Thread state.
     pub const State = enum(u8) {
@@ -340,7 +340,7 @@ pub fn exit() void {
         // because the thread that's currently exiting won't ever block or get
         // woken up by this queue. Get sneaky under the warden because it can't
         // understand this.
-        kep.warden.released(&curtd.lock, .Spin);
+        vf.warden.released(&curtd.lock, .Spin);
     }
 
     // Reuse the runq linkage to put on reaper list.
@@ -348,7 +348,7 @@ pub fn exit() void {
 
     if (config.warden) {
         // Now we're good.
-        kep.warden.acquired(&curtd.lock, curtd.lock.wd, .Spin);
+        vf.warden.acquired(&curtd.lock, curtd.lock.wd, .Spin);
     }
 
     kep.sched.detach_load_avg(kep.sched.percpu.local(), curtd);

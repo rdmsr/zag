@@ -11,6 +11,7 @@ pub const ps = @import("proc/root.zig");
 pub const BootInfo = @import("boot_info");
 pub const tests = @import("tests/root.zig");
 pub const bv = @import("bootvid/bootvid.zig");
+pub const vf = @import("verif/root.zig");
 
 const config = @import("config");
 

@@ -7,6 +7,7 @@ const config = @import("config");
 const r = @import("root");
 const ke = r.ke;
 const kep = ke.private;
+const vf = r.vf;
 
 fn LockType(comptime T: type) type {
     comptime {
@@ -22,13 +23,13 @@ fn LockType(comptime T: type) type {
 
     return struct {
         inner: T,
-        wd: kep.warden.LockData = undefined,
+        wd: vf.warden.LockData = undefined,
 
         const Lock = @This();
 
         pub fn init(comptime class: []const u8) Lock {
             if (config.warden) {
-                const cl = kep.warden.find_or_create_lock_class(class);
+                const cl = vf.warden.find_or_create_lock_class(class);
                 return .{
                     .inner = T.init(),
                     .wd = cl,
@@ -63,7 +64,7 @@ fn LockType(comptime T: type) type {
             const old_ipl = ke.ipl.raise(.Dispatch);
             if (self.inner.try_acquire_no_ipl()) {
                 if (config.warden) {
-                    kep.warden.acquired(self, self.wd, .Spin);
+                    vf.warden.acquired(self, self.wd, .Spin);
                 }
 
                 return old_ipl;
@@ -76,20 +77,20 @@ fn LockType(comptime T: type) type {
         /// Acquire the lock without changing the IPL.
         pub fn acquire_no_ipl(self: *Lock) void {
             if (config.warden) {
-                kep.warden.check(self.wd, .Spin);
+                vf.warden.check(self.wd, .Spin);
             }
 
             self.inner.acquire_no_ipl();
 
             if (config.warden) {
-                kep.warden.acquired(self, self.wd, .Spin);
+                vf.warden.acquired(self, self.wd, .Spin);
             }
         }
 
         /// Release the lock without changing the IPL.
         pub fn release_no_ipl(self: *Lock) void {
             if (config.warden) {
-                kep.warden.released(self, .Spin);
+                vf.warden.released(self, .Spin);
             }
 
             self.inner.release_no_ipl();
@@ -101,7 +102,7 @@ fn LockType(comptime T: type) type {
             const ret = self.inner.try_acquire_no_ipl();
 
             if (ret and config.warden) {
-                kep.warden.acquired(self, self.wd, .Spin);
+                vf.warden.acquired(self, self.wd, .Spin);
             }
 
             return ret;

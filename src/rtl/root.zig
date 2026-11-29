@@ -20,6 +20,7 @@ pub const AtomicBitmapType = @import("bitmap.zig").AtomicBitmapType;
 pub const HandoffList = @import("handoff.zig").HandoffList;
 pub const LinkerSetType = @import("linker_set.zig").LinkerSetType;
 pub const CachePaddedType = @import("cache_padded.zig").CachePaddedType;
+pub const Prng = @import("prng.zig");
 pub const mem = @import("mem.zig");
 pub const rcu = @import("rcu.zig");
 

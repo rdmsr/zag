@@ -1,4 +1,4 @@
-//! Pseudo-random generator used for DST.
+//! Pseudo-random generator.
 //! Adapted from TigerBeetle's PRNG code, itself based on the Zig one.
 //! See https://github.com/tigerbeetle/tigerbeetle/blob/main/src/stdx/prng.zig
 //! Copyright 2026 TigerBeetle

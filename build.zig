@@ -62,15 +62,6 @@ pub fn build(b: *std.Build) void {
         },
     });
 
-    const dst_module = b.createModule(.{
-        .root_source_file = b.path("src/dst/root.zig"),
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "rtl", .module = rtl_module },
-            .{ .name = "config", .module = config_module },
-        },
-    });
-
     const firmware_module = b.createModule(.{
         .root_source_file = b.path(b.fmt("src/firmware/root.zig", .{})),
         .optimize = optimize,
@@ -86,7 +77,6 @@ pub fn build(b: *std.Build) void {
     loader.root_module.addImport("boot_info", boot_info_module);
 
     kernel.root_module.addImport("firmware", firmware_module);
-    kernel.root_module.addImport("dst", dst_module);
 
     // This ends up being faster than @embedFile with an anonymous import.
     const kernel_copy = b.addWriteFiles();

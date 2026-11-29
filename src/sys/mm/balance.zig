@@ -13,7 +13,7 @@ const ke = r.ke;
 const mm = r.mm;
 const mmp = mm.private;
 
-const dst = @import("dst");
+const dst = r.vf.dst;
 
 const balance_interval = ke.TunableType(u32, 1000, "mm.balance.interval_ms", .{
     .bug_range = .{ .min = 50, .max = 500 },

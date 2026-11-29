@@ -2,10 +2,10 @@
 //! These are variables set in the cmdline at boot and never changed.
 const std = @import("std");
 const config = @import("config");
-const dst = @import("dst");
 const rtl = @import("rtl");
 const r = @import("root");
 const pl = r.pl;
+const dst = r.vf.dst;
 
 const set = rtl.LinkerSetType("tunables", *const Entry);
 

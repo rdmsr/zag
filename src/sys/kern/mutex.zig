@@ -6,8 +6,10 @@ const config = @import("config");
 const std = @import("std");
 const assert = std.debug.assert;
 
-const ke = @import("root").ke;
+const r = @import("root");
+const ke = r.ke;
 const kep = ke.private;
+const vf = r.vf;
 
 /// Number of spins while the lock's owner is running before blocking.
 // TODO: tune this!
@@ -44,11 +46,11 @@ const State = bitpack struct(usize) {
 pub const Mutex = struct {
     /// The thread currently holding the mutex, null if unlocked.
     state: std.atomic.Value(State),
-    wd: kep.warden.LockData = undefined,
+    wd: vf.warden.LockData = undefined,
 
     pub fn init(class: []const u8) Mutex {
         if (config.warden) {
-            const cl = kep.warden.find_or_create_lock_class(class);
+            const cl = vf.warden.find_or_create_lock_class(class);
             return .{
                 .state = std.atomic.Value(State).init(.{}),
                 .wd = cl,
@@ -74,7 +76,7 @@ pub const Mutex = struct {
             .monotonic,
         ) == null) {
             if (config.warden) {
-                kep.warden.acquired(self, self.wd, .Lock);
+                vf.warden.acquired(self, self.wd, .Lock);
             }
 
             return true;
@@ -88,11 +90,11 @@ pub const Mutex = struct {
         const curtd = ke.thread.current();
 
         if (config.warden) {
-            kep.warden.check(m.wd, .Lock);
+            vf.warden.check(m.wd, .Lock);
         }
 
         defer if (config.warden) {
-            kep.warden.acquired(m, m.wd, .Lock);
+            vf.warden.acquired(m, m.wd, .Lock);
         };
 
         // Fast path: the lock is uncontended and we can acquire it
@@ -237,7 +239,7 @@ pub const Mutex = struct {
         }
 
         if (config.warden) {
-            kep.warden.released(m, .Lock);
+            vf.warden.released(m, .Lock);
         }
     }
 

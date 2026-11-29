@@ -22,10 +22,23 @@
             },
         },
         .{
-            .kind = .bool,
-            .key = "dst",
-            .label = "Build the kernel for deterministic simulation testing",
-            .default = .{ .bool = false },
+            .kind = .menu,
+            .label = "Developer options",
+            .entries = .{
+                .{
+                    .kind = .bool,
+                    .key = "dst",
+                    .label = "Build the kernel for deterministic simulation testing",
+                    .default = .{ .bool = false },
+                },
+                .{
+                    .kind = .bool,
+                    .key = "warden",
+                    .label = "Enable lock sanitization",
+                    .default = .{ .bool = false },
+                    .help = "This option enables the kernel warden, which checks for correctness of lock acquisitions. This has a substantial performance overhead.",
+                },
+            },
         },
         .{
             .kind = .menu,
@@ -59,13 +72,6 @@
                     .label = "Log buffer size shift",
                     .default = .{ .int = 14 },
                     .help = "This option sets the size of the kernel log buffer as a power of two. The actual size is calculated as 2 raised to the power of this value (i.e., 2^LOG_BUFFER_SHIFT bytes).",
-                },
-                .{
-                    .kind = .bool,
-                    .key = "warden",
-                    .label = "Enable the kernel warden",
-                    .default = .{ .bool = false },
-                    .help = "This option enables the kernel warden, which checks for correctness of lock acquisitions. This has a substantial performance overhead.",
                 },
 
                 .{

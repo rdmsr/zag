@@ -2,7 +2,6 @@
 
 const config = @import("config");
 const std = @import("std");
-const dst = @import("dst");
 const rtl = @import("rtl");
 
 const r = @import("root");
@@ -12,6 +11,8 @@ const arch = r.arch;
 const kep = ke.private;
 const ex = r.ex;
 const bv = r.bv;
+const vf = r.vf;
+const dst = vf.dst;
 
 var thread0: ke.Thread = undefined;
 
@@ -25,7 +26,7 @@ export fn kmain(boot_info: *r.BootInfo) callconv(.c) void {
     if (config.warden) {
         // Try to do this as early as possible so we register as many classes
         // as we can.
-        kep.warden.init();
+        vf.warden.init();
     }
 
     // Immediately initialize the context of what will eventually become
@@ -61,22 +62,7 @@ fn init() linksection(r.init) void {
         };
 
         dst.log.info("started with seed {x}", .{seed});
-
-        const obj = struct {
-            pub fn disable_ints() bool {
-                return kep.impl.disable_interrupts();
-            }
-
-            pub fn restore_ints(a: bool) void {
-                kep.impl.restore_interrupts(a);
-            }
-        };
-
-        dst.init(
-            seed,
-            obj.disable_ints,
-            obj.restore_ints,
-        );
+        dst.init(seed);
     }
 
     kep.tunable.init();

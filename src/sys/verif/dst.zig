@@ -1,4 +1,4 @@
-//! Deterministic Simulation Testing (DST) root.
+//! Deterministic Simulation Testing (DST) framework.
 //!
 //! Intro
 //! -----
@@ -27,18 +27,16 @@ const assert = std.debug.assert;
 const config = @import("config");
 
 const rtl = @import("rtl");
-const Prng = @import("prng.zig");
-pub const Ratio = Prng.Ratio;
+const Prng = rtl.Prng;
+const Ratio = Prng.Ratio;
 
-const DisableInts = *const fn () bool;
-const RestoreInts = *const fn (state: bool) void;
+const r = @import("root");
+const ke = r.ke;
+const kep = ke.private;
 
 const Simulation = struct {
     seed: u64,
     prng: Prng,
-
-    disable_ints: DisableInts,
-    restore_ints: RestoreInts,
 };
 
 const BuggifyPoint = struct {
@@ -72,8 +70,8 @@ pub fn buggify_with_prob(
 
     if (!@as(*volatile bool, &S.point.enabled).*) return false;
 
-    const ints = sim.disable_ints();
-    defer sim.restore_ints(ints);
+    const ints = kep.impl.disable_interrupts();
+    defer kep.impl.restore_interrupts(ints);
     return sim.prng.chance(prob);
 }
 
@@ -92,24 +90,24 @@ pub fn buggify_rarely(comptime src: std.lang.SourceLocation) bool {
 /// Returns true with the given rational probability using the DST PRNG.
 pub fn prng_chance(prob: Ratio) bool {
     if (!config.dst) return false;
-    const ints = sim.disable_ints();
-    defer sim.restore_ints(ints);
+    const ints = kep.impl.disable_interrupts();
+    defer kep.impl.restore_interrupts(ints);
     return sim.prng.chance(prob);
 }
 
 /// Returns a random boolean from the DST PRNG.
 pub fn prng_bool() bool {
     if (!config.dst) return false;
-    const ints = sim.disable_ints();
-    defer sim.restore_ints(ints);
+    const ints = kep.impl.disable_interrupts();
+    defer kep.impl.restore_interrupts(ints);
     return sim.prng.boolean();
 }
 
 /// Returns a uniform index in `[0, len - 1]` from the DST PRNG.
 pub fn prng_index(len: usize) usize {
     assert(len > 0);
-    const ints = sim.disable_ints();
-    defer sim.restore_ints(ints);
+    const ints = kep.impl.disable_interrupts();
+    defer kep.impl.restore_interrupts(ints);
     return sim.prng.int_inclusive(usize, len - 1);
 }
 
@@ -117,8 +115,8 @@ pub fn prng_index(len: usize) usize {
 pub fn prng_range(comptime T: type, min: T, max: T) T {
     assert(min <= max);
     const info = @typeInfo(T).int;
-    const ints = sim.disable_ints();
-    defer sim.restore_ints(ints);
+    const ints = kep.impl.disable_interrupts();
+    defer kep.impl.restore_interrupts(ints);
 
     if (info.signedness == .unsigned) {
         return sim.prng.range_inclusive(T, min, max);
@@ -135,16 +133,10 @@ pub fn seed() u64 {
     return sim.seed;
 }
 
-pub fn init(
-    init_seed: u64,
-    disable_ints: DisableInts,
-    restore_ints: RestoreInts,
-) void {
+pub fn init(init_seed: u64) void {
     sim = .{
         .seed = init_seed,
         .prng = .from_seed(init_seed),
-        .disable_ints = disable_ints,
-        .restore_ints = restore_ints,
     };
 }
 

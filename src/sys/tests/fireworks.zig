@@ -6,9 +6,9 @@ const ke = r.ke;
 const mm = r.mm;
 const ps = r.ps;
 const bv = r.bv;
+const dst = r.vf.dst;
 
 const config = @import("config");
-const dst = @import("dst");
 
 var pixel_buffer: [*]u8 = undefined;
 var fb_width: usize = 0;

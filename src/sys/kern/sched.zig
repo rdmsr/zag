@@ -102,6 +102,7 @@ const r = @import("root");
 const ke = r.ke;
 const kep = ke.private;
 const pl = r.pl;
+const vf = r.vf;
 
 const std = @import("std");
 const assert = std.debug.assert;
@@ -1142,7 +1143,7 @@ fn do_switch(cur: *ke.Thread, next: *ke.Thread) void {
     if (config.warden) {
         // The lock will get released through the context switch assembly code,
         // start pretending we don't hold it right now.
-        kep.warden.released(&cur.lock, .Spin);
+        vf.warden.released(&cur.lock, .Spin);
     }
 
     if (relinquish) {

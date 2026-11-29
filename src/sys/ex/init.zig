@@ -7,9 +7,9 @@ const ke = r.ke;
 const mm = r.mm;
 const ex = r.ex;
 const ps = r.ps;
+const dst = r.vf.dst;
 const exp = ex.private;
 const rtl = @import("rtl");
-const dst = @import("dst");
 const config = @import("config");
 
 pub fn init() void {
