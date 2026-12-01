@@ -34,7 +34,7 @@ pub const Framebuffer = struct {
 };
 
 // Kept in sync with the kernel
-pub const page_struct_size = 16;
+pub const page_struct_size = 8;
 
 kernel_stack: usize,
 kernel_stack_size: usize,

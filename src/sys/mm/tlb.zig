@@ -37,11 +37,7 @@ fn reclaim_state(obj: *anyopaque, _: ?*anyopaque) void {
     space.lock.release();
 
     // Free the physical pages
-    mm.phys.free_batch(
-        pfn_list.head.to_page(),
-        pfn_list.tail.to_page(),
-        npages,
-    );
+    mm.phys.free_batch(pfn_list.*, npages);
 
     _ = async_shootdowns.fetchAdd(1, .monotonic);
 
@@ -95,11 +91,7 @@ pub fn reclaim_range(space: *mm.Space, va: r.VAddr, size: usize) void {
         space.arena.free(va, size);
 
         // Free the physical pages
-        mm.phys.free_batch(
-            list.head.to_page(),
-            list.tail.to_page(),
-            size / mm.page_size,
-        );
+        mm.phys.free_batch(list, size / mm.page_size);
         return;
     };
 

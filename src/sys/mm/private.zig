@@ -15,18 +15,16 @@ const r = @import("root");
 const ke = r.ke;
 const ex = r.ex;
 
+const rtl = @import("rtl");
+
 pub const Vpe = vpndb.Vpe;
 pub const Vpn = vpndb.Vpn;
+pub const PfnList = phys.PfnList;
 
 pub const Space = struct {
     pmap: PMap,
     arena: ex.Arena,
     lock: ke.Mutex,
-};
-
-pub const PfnList = extern struct {
-    head: r.mm.Pfn,
-    tail: r.mm.Pfn,
 };
 
 pub const PMapLevel = struct {

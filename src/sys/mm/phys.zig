@@ -12,23 +12,57 @@ const std = @import("std");
 const assert = std.debug.assert;
 const log = std.log.scoped(.@"mm/phys");
 
+const Pfn = mm.Pfn;
+
+pub const PfnList = rtl.AdaptedListType(PfnAdapter);
+
+const PfnAdapter = struct {
+    pub const Ref = Pfn;
+    pub const Context = void;
+    pub const nil = Pfn.Nil;
+
+    pub fn entry(_: void, idx: Pfn) *PfnList.Entry {
+        return &idx.to_page().link;
+    }
+};
+
+pub const Page = extern union {
+    desc: u64,
+    link: PfnList.Entry,
+
+    pub inline fn to_pfn(page: *const Page) Pfn {
+        return Pfn.from_page(page);
+    }
+
+    pub inline fn to_paddr(page: *const Page) r.PAddr {
+        return page.to_pfn().to_paddr();
+    }
+
+    pub inline fn from_paddr(paddr: r.PAddr) *Page {
+        return Pfn.from_paddr(paddr).to_page();
+    }
+};
+
 // How aggressive is memory reclamation.
 const threshold_scale_factor = 10;
 
 /// Threshold at which most memory allocations block, only high priority
 /// allocations are allowed.
 pub var min_memory_threshold: usize = 0;
+
 /// Threshold at which reclamation starts.
 pub var low_memory_threshold: usize = 0;
+
 /// Threshold at which reclamation stops.
 pub var high_memory_threshold: usize = 0;
+
 /// Event triggered when memory is low.
 pub var low_memory_event: ke.Event = undefined;
 
 var memory_map: *r.BootInfo.MemMap = undefined;
 var early_allocs: usize = 0;
 var list_lock: ke.SpinLock = undefined;
-var free_list: rtl.List = undefined;
+var free_list: PfnList = undefined;
 
 var free_page_event: ke.Event = undefined;
 
@@ -72,8 +106,7 @@ pub fn alloc() r.PAddr {
 
     assert(!free_list.is_empty());
 
-    const head = free_list.first();
-    head.remove();
+    const head = free_list.remove_head({}) orelse unreachable;
 
     _ = usable_memory.fetchSub(mm.page_size, .monotonic);
     free_pages -= 1;
@@ -84,9 +117,7 @@ pub fn alloc() r.PAddr {
         low_memory_event.signal();
     }
 
-    const elem: *mm.PageFree = @fieldParentPtr("link", head);
-    const page: *mm.Page = @ptrCast(elem);
-    return page.to_paddr();
+    return head.to_paddr();
 }
 
 pub fn alloc_opts(opts: struct { policy: mm.WaitPolicy }) ?r.PAddr {
@@ -108,8 +139,7 @@ pub fn alloc_opts(opts: struct { policy: mm.WaitPolicy }) ?r.PAddr {
     assert(free_pages > 0);
     assert(!free_list.is_empty());
 
-    const head = free_list.first();
-    head.remove();
+    const head = free_list.remove_head({}) orelse unreachable;
 
     _ = usable_memory.fetchSub(mm.page_size, .monotonic);
     free_pages -= 1;
@@ -118,19 +148,14 @@ pub fn alloc_opts(opts: struct { policy: mm.WaitPolicy }) ?r.PAddr {
         low_memory_event.signal();
     }
 
-    const elem: *mm.PageFree = @fieldParentPtr("link", head);
-    const page: *mm.Page = @ptrCast(elem);
-
-    return page.to_paddr();
+    return head.to_paddr();
 }
 
 /// Free a page of physical memory.
 pub fn free(addr: r.PAddr) void {
-    const page = mm.Page.from_paddr(addr);
-
     const ipl = list_lock.acquire();
     _ = usable_memory.fetchAdd(mm.page_size, .monotonic);
-    free_list.insert_head(&page.free.link);
+    free_list.insert_head({}, Pfn.from_paddr(addr));
     free_pages += 1;
     if (free_pages >= min_memory_threshold) {
         free_page_event.signal();
@@ -139,15 +164,11 @@ pub fn free(addr: r.PAddr) void {
 }
 
 /// Free a list of pages of physical memory.
-pub fn free_batch(head: *mm.Page, tail: *mm.Page, count: usize) void {
+pub fn free_batch(batch: PfnList, count: usize) void {
     const ipl = list_lock.acquire();
 
-    const first = free_list.first();
-
-    head.free.link.prev = &free_list.head;
-    tail.free.link.next = first;
-    first.prev = &tail.free.link;
-    free_list.head.next = &head.free.link;
+    var list = batch;
+    free_list.splice_head({}, &list);
 
     _ = usable_memory.fetchAdd(count * mm.page_size, .monotonic);
 
@@ -162,7 +183,7 @@ pub fn free_batch(head: *mm.Page, tail: *mm.Page, count: usize) void {
 
 pub fn init() linksection(r.init) void {
     memory_map = &r.boot_info.memory_map;
-    free_list.init();
+    free_list = .{};
     free_page_event.init(.Notification);
     low_memory_event.init(.Notification);
     list_lock = ke.SpinLock.init("PageList");
@@ -235,9 +256,9 @@ pub fn init() linksection(r.init) void {
         const npages = entry.size / mm.page_size;
 
         for (0..npages) |j| {
-            const page = mm.Page.from_paddr(entry.base + (j * mm.page_size));
+            const page = mm.Pfn.from_paddr(entry.base + (j * mm.page_size));
 
-            free_list.insert_head(&page.free.link);
+            free_list.insert_head({}, page);
             free_pages += 1;
 
             _ = usable_memory.fetchAdd(mm.page_size, .monotonic);

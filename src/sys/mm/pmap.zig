@@ -140,8 +140,7 @@ pub const PMap = struct {
         var c = self.cursor(va);
 
         const npages: usize = size / mm.page_size;
-        var list: rtl.List = undefined;
-        list.init();
+        var list: mmp.PfnList = .{};
 
         for (0..npages) |_| {
             var level: usize = num_levels - 1;
@@ -154,8 +153,7 @@ pub const PMap = struct {
                 if (level == 0) {
                     // Found a present entry, add it to the list.
                     const addr = pte.address();
-                    const page = mm.Page.from_paddr(addr);
-                    list.insert_tail(&page.free.link);
+                    list.insert_tail({}, mm.Pfn.from_paddr(addr));
 
                     c.tables[level][idx] = std.mem.zeroes(mmp.impl.Pte);
                     break;
@@ -170,15 +168,7 @@ pub const PMap = struct {
 
         if (list.is_empty()) return null;
 
-        const head_free: *mm.PageFree = @fieldParentPtr("link", list.first());
-        const tail_free: *mm.PageFree = @fieldParentPtr("link", list.last());
-        const head: *mm.Page = @ptrCast(head_free);
-        const tail: *mm.Page = @ptrCast(tail_free);
-
-        return .{
-            .head = head.to_pfn(),
-            .tail = tail.to_pfn(),
-        };
+        return list;
     }
 
     pub const Cursor = struct {

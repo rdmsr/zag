@@ -15,11 +15,12 @@ pub const zone = private.zone;
 pub const heap = private.heap;
 pub const Space = private.Space;
 pub const kalloc = private.kalloc;
+pub const Page = private.phys.Page;
 
 // 16 TB of maximum physical memory.
 // This should be fine on consumer hardware for at least a decade :^)
 pub const Pfn = enum(u32) {
-    invalid = std.math.maxInt(u32),
+    Nil = std.math.maxInt(u32),
     _,
 
     pub inline fn to_paddr(pfn: Pfn) r.PAddr {
@@ -44,26 +45,6 @@ pub const Pfn = enum(u32) {
 
     pub inline fn as_usize(pfn: Pfn) usize {
         return @as(usize, @backingInt(pfn));
-    }
-};
-
-pub const PageFree = extern struct {
-    link: rtl.List.Entry,
-};
-
-pub const Page = extern union {
-    free: PageFree,
-
-    pub inline fn to_pfn(page: *const Page) Pfn {
-        return Pfn.from_page(page);
-    }
-
-    pub inline fn to_paddr(page: *const Page) r.PAddr {
-        return page.to_pfn().to_paddr();
-    }
-
-    pub inline fn from_paddr(paddr: r.PAddr) *Page {
-        return Pfn.from_paddr(paddr).to_page();
     }
 };
 
