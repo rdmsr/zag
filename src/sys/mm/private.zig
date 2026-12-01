@@ -20,6 +20,8 @@ const rtl = @import("rtl");
 pub const Vpe = vpndb.Vpe;
 pub const Vpn = vpndb.Vpn;
 pub const PfnList = phys.PfnList;
+pub const Pfn = phys.Pfn;
+pub const Page = phys.Page;
 
 pub const Space = struct {
     pmap: PMap,

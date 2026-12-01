@@ -153,7 +153,7 @@ pub const PMap = struct {
                 if (level == 0) {
                     // Found a present entry, add it to the list.
                     const addr = pte.address();
-                    list.insert_tail({}, mm.Pfn.from_paddr(addr));
+                    list.insert_tail({}, mmp.Pfn.from_paddr(addr));
 
                     c.tables[level][idx] = std.mem.zeroes(mmp.impl.Pte);
                     break;

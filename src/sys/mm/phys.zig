@@ -12,7 +12,8 @@ const std = @import("std");
 const assert = std.debug.assert;
 const log = std.log.scoped(.@"mm/phys");
 
-const Pfn = mm.Pfn;
+// How aggressive is memory reclamation.
+const threshold_scale_factor = 10;
 
 pub const PfnList = rtl.AdaptedListType(PfnAdapter);
 
@@ -43,8 +44,47 @@ pub const Page = extern union {
     }
 };
 
-// How aggressive is memory reclamation.
-const threshold_scale_factor = 10;
+// 16 TB of maximum physical memory.
+// This should be fine on consumer hardware for at least a decade :^)
+pub const Pfn = enum(u32) {
+    Nil = std.math.maxInt(u32),
+    _,
+
+    pub inline fn to_paddr(pfn: Pfn) r.PAddr {
+        return pfn.as_usize() << 12;
+    }
+
+    pub inline fn from_paddr(addr: r.PAddr) Pfn {
+        return @fromBackingInt(@intCast(addr >> 12));
+    }
+
+    pub inline fn to_page(pfn: Pfn) *Page {
+        return @ptrFromInt(mmp.impl.pfndb_base +
+            (pfn.as_usize() * @sizeOf(Page)));
+    }
+
+    pub inline fn from_page(page: *const Page) Pfn {
+        const diff: usize = (@intFromPtr(page) - mmp.impl.pfndb_base) /
+            @sizeOf(Page);
+
+        return @fromBackingInt(@intCast(diff));
+    }
+
+    pub inline fn as_usize(pfn: Pfn) usize {
+        return @as(usize, @backingInt(pfn));
+    }
+};
+
+comptime {
+    if (@sizeOf(Page) != r.BootInfo.page_struct_size) {
+        @compileError(
+            std.fmt.comptimePrint(
+                "'Page' size mismatch between loader and kernel: k={} l={}",
+                .{ @sizeOf(Page), r.BootInfo.page_struct_size },
+            ),
+        );
+    }
+}
 
 /// Threshold at which most memory allocations block, only high priority
 /// allocations are allowed.
@@ -59,13 +99,10 @@ pub var high_memory_threshold: usize = 0;
 /// Event triggered when memory is low.
 pub var low_memory_event: ke.Event = undefined;
 
-var memory_map: *r.BootInfo.MemMap = undefined;
-var early_allocs: usize = 0;
 var list_lock: ke.SpinLock = undefined;
 var free_list: PfnList = undefined;
 
 var free_page_event: ke.Event = undefined;
-
 var free_pages: usize = 0;
 
 pub var usable_memory = std.atomic.Value(usize).init(0);
@@ -182,7 +219,7 @@ pub fn free_batch(batch: PfnList, count: usize) void {
 }
 
 pub fn init() linksection(r.init) void {
-    memory_map = &r.boot_info.memory_map;
+    const memory_map = &r.boot_info.memory_map;
     free_list = .{};
     free_page_event.init(.Notification);
     low_memory_event.init(.Notification);
@@ -205,14 +242,14 @@ pub fn init() linksection(r.init) void {
         }
     }
 
-    const pfndb_size_required = @sizeOf(mm.Page) *
+    const pfndb_size_required = @sizeOf(Page) *
         (std.math.divCeil(usize, total_usable_memory, mm.page_size) catch
             unreachable);
 
-    log.info("using {} KiB for pfndb ({} bytes per page)", .{
-        pfndb_size_required / 1024,
-        @sizeOf(mm.Page),
-    });
+    log.info(
+        "using {} KiB for pfndb ({} bytes per page)",
+        .{ pfndb_size_required / 1024, @sizeOf(Page) },
+    );
 
     // Get the kernel pagemap from the loader,
     // we are already in it so no need to activate it.
@@ -256,7 +293,7 @@ pub fn init() linksection(r.init) void {
         const npages = entry.size / mm.page_size;
 
         for (0..npages) |j| {
-            const page = mm.Pfn.from_paddr(entry.base + (j * mm.page_size));
+            const page = Pfn.from_paddr(entry.base + (j * mm.page_size));
 
             free_list.insert_head({}, page);
             free_pages += 1;

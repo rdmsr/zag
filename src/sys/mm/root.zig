@@ -17,48 +17,6 @@ pub const Space = private.Space;
 pub const kalloc = private.kalloc;
 pub const Page = private.phys.Page;
 
-// 16 TB of maximum physical memory.
-// This should be fine on consumer hardware for at least a decade :^)
-pub const Pfn = enum(u32) {
-    Nil = std.math.maxInt(u32),
-    _,
-
-    pub inline fn to_paddr(pfn: Pfn) r.PAddr {
-        return pfn.as_usize() << 12;
-    }
-
-    pub inline fn from_paddr(addr: r.PAddr) Pfn {
-        return @fromBackingInt(@intCast(addr >> 12));
-    }
-
-    pub inline fn to_page(pfn: Pfn) *Page {
-        return @ptrFromInt(private.impl.pfndb_base +
-            (pfn.as_usize() * @sizeOf(Page)));
-    }
-
-    pub inline fn from_page(page: *const Page) Pfn {
-        const diff: usize = (@intFromPtr(page) - private.impl.pfndb_base) /
-            @sizeOf(Page);
-
-        return @fromBackingInt(@intCast(diff));
-    }
-
-    pub inline fn as_usize(pfn: Pfn) usize {
-        return @as(usize, @backingInt(pfn));
-    }
-};
-
-comptime {
-    if (@sizeOf(Page) != r.BootInfo.page_struct_size) {
-        @compileError(
-            std.fmt.comptimePrint(
-                "'Page' size mismatch between loader and kernel: k={} l={}",
-                .{ @sizeOf(Page), r.BootInfo.page_struct_size },
-            ),
-        );
-    }
-}
-
 pub const MapFlags = bitpack struct {
     read: bool = true,
     write: bool = false,
@@ -75,8 +33,6 @@ pub const WaitPolicy = enum {
 };
 
 pub const Error = error{ OutOfMemory, InvalidAddress, InvalidSize };
-
-pub var pfndb: [*]Page = @ptrFromInt(private.impl.pfndb_base);
 
 pub const p2v = private.impl.phys_to_virt;
 pub const v2p = private.impl.virt_to_phys;
