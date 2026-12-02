@@ -41,18 +41,24 @@ pvh_entry32:
     mov  %eax, V2P(pml4)
     mov  %eax, V2P(pml4) + 511*8
     mov  $V2P(pd_lo), %eax ; or $3, %eax
-    mov  %eax, V2P(pdpt)                
+    mov  %eax, V2P(pdpt)
+    add  $4096, %eax
+    mov  %eax, V2P(pdpt) + 1*8
+    add  $4096, %eax
+    mov  %eax, V2P(pdpt) + 2*8
+    add  $4096, %eax
+    mov  %eax, V2P(pdpt) + 3*8
     mov  $V2P(pd_hi), %eax ; or $3, %eax
     mov  %eax, V2P(pdpt) + 511*8
 
-    /* identity map the first GiB */
+    /* identity map the first 4 GiB */
     xor  %ecx, %ecx
 1:  mov  %ecx, %eax
     shl  $21, %eax
     or   $0x83, %eax
     mov  %eax, V2P(pd_lo)(,%ecx,8)
     inc  %ecx
-    cmp  $512, %ecx
+    cmp  $2048, %ecx
     jb   1b
 
     /* higher half mapping, PD_hi[256+i] = KERNEL_PHYS + i * 2MiB */
@@ -109,7 +115,7 @@ pvh_gdt_ptr:
 .balign 4096
 pml4: .skip 4096
 pdpt: .skip 4096
-pd_lo: .skip 4096
+pd_lo: .skip 4096 * 4
 pd_hi: .skip 4096
 .skip 16384
 pvh_stack_top:
