@@ -558,7 +558,9 @@ fn check_poison(ptr: *anyopaque, len: usize, pattern: u32) bool {
 
 inline fn wma_mix(old: usize, new: usize) usize {
     // Keep 75% of old sample and 25% of new.
-    return (3 * old + new * wma_unit) / 4;
+    const target = new * wma_unit;
+    const sum = 3 * old + target;
+    return if (target > old) (sum + 3) / 4 else sum / 4;
 }
 
 fn cpus_alloc() [*]rtl.CachePaddedType(Cpu) {
@@ -1171,7 +1173,16 @@ pub const Zone = struct {
         while (i < requested) {
             var slab: *Slab = undefined;
 
-            if (self.partial_slabs.is_empty()) {
+            // Try getting a slab from the partial list first, as we want to
+            // fill slabs before reusing new ones.
+            if (!self.partial_slabs.is_empty()) {
+                slab = @fieldParentPtr("link", self.partial_slabs.first());
+            } else if (!self.free_slabs.is_empty()) {
+                slab = @fieldParentPtr("link", self.free_slabs.first());
+                slab.link.remove();
+                self.partial_slabs.insert_tail(&slab.link);
+            } else {
+                // All slabs are full. Create a new one.
                 self.lock.release();
 
                 slab = self.slab_create(policy) catch |err| {
@@ -1187,8 +1198,6 @@ pub const Zone = struct {
                 // required for slab  construction and this ideally should not
                 // happen very often.
                 self.partial_slabs.insert_tail(&slab.link);
-            } else {
-                slab = @fieldParentPtr("link", self.partial_slabs.first());
             }
 
             while (slab.refcount != self.slab_capacity and i < requested) {
@@ -1327,6 +1336,8 @@ pub const Zone = struct {
         if (should_trim) {
             self.trim(trim_depot);
         }
+
+        self.drain_free_slabs();
     }
 
     /// Returns whether or not we should trim excess magazines.
@@ -1351,11 +1362,11 @@ pub const Zone = struct {
 
         const full_bytes = full * magazine_size.load() * self.chunk_size;
 
-        if (full >= 2 * wma_unit and
+        if (full >= wma_unit and
             full_bytes >= excess_memory.load() * wma_unit)
         {
-            // We have at least 2 excess full magazines
-            // and they take up at least 16 KiB.
+            // We have at least 1 excess full magazine and it takes up at least
+            // 16 KiB.
             return true;
         }
 
@@ -1392,7 +1403,10 @@ pub const Zone = struct {
         self.maglist_destroy(full_mags, magazine_size.load());
         self.maglist_destroy(depot.empty_mags.head, 0);
         self.maglist_destroy(depot.full_mags.head, magazine_size.load());
+    }
 
+    /// Return all queued up free slabs to physical memory.
+    fn drain_free_slabs(self: *Zone) void {
         self.lock.acquire();
 
         // Destroy all free slabs. Swap the list under the lock.
@@ -1413,11 +1427,13 @@ pub const Zone = struct {
     /// Called when memory is low and we need to make memory ASAP.
     /// Drains all magazines from the depot.
     fn drain(self: *Zone) void {
+        // Drain free slabs no matter what.
+        defer self.drain_free_slabs();
+
         if (!self.flags.use_magazines) return;
 
         // Detach magazines before invoking release callbacks.
         self.lock.acquire();
-
         self.depot_lock.acquire();
 
         // Take all elements from the zone depot.
@@ -1437,22 +1453,6 @@ pub const Zone = struct {
 
         self.maglist_destroy(depot.empty_mags.head, 0);
         self.maglist_destroy(depot.full_mags.head, magazine_size.load());
-
-        self.lock.acquire();
-
-        // Destroy all free slabs. Swap the list under the lock.
-        const head = &self.free_slabs.head;
-        var entry = self.free_slabs.first();
-        self.free_slabs.init();
-
-        self.lock.release();
-
-        while (entry != head) {
-            const slab: *Slab = @fieldParentPtr("link", entry);
-            const next = entry.next;
-            self.slab_destroy(slab);
-            entry = next;
-        }
     }
 
     /// Detach excess magazines for destruction.
@@ -1932,6 +1932,10 @@ pub fn ZoneType(comptime T: type) type {
 pub fn early_init() linksection(r.init) void {
     zone_list_lock = ke.Mutex.init("zone_list");
 
+    // NOTE: this *needs* to be initialized FIRST, because trimming will visit
+    // all zones in order, which will free up magazines along the way; hence,
+    // in order to maximize the draining efficiency, the magazine zone should
+    // get trimmed last.
     magazine_zone.init(
         "magazine",
         @sizeOf(Magazine) + magazine_size.load() * @sizeOf(*anyopaque),
