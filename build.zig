@@ -14,7 +14,7 @@ pub fn build(b: *std.Build) void {
 
     // Parse the config or fail if file is not present
     const cfg = config.parseConfig(b) catch |err| {
-        b.default_step.dependOn(
+        b.getInstallStep().dependOn(
             &b.addFail(b.fmt("Failed to parse config, have you run `zig build config`? (Error: {any})", .{err})).step,
         );
 
@@ -23,7 +23,7 @@ pub fn build(b: *std.Build) void {
 
     // Get the target platform
     const plat = config.getPlatform(cfg) catch {
-        b.default_step.dependOn(
+        b.getInstallStep().dependOn(
             &b.addFail("Invalid platform (this should not happen!)").step,
         );
         return;
@@ -85,8 +85,8 @@ pub fn build(b: *std.Build) void {
     loader.root_module.addAssemblyFile(b.path("src/loader/kernel_blob.s"));
     loader.root_module.addIncludePath(kernel_copy.getDirectory());
 
-    b.default_step.dependOn(&b.addInstallArtifact(loader, .{}).step);
-    b.default_step.dependOn(&b.addInstallArtifact(kernel, .{}).step);
+    b.getInstallStep().dependOn(&b.addInstallArtifact(loader, .{}).step);
+    b.getInstallStep().dependOn(&b.addInstallArtifact(kernel, .{}).step);
 
     const docs_module = b.createModule(.{
         .root_source_file = b.path("src/sys/root.zig"),
