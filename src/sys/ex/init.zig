@@ -21,7 +21,7 @@ pub fn init() void {
     mm.late_init();
     ke.sched.late_init();
 
-    exp.work.init() catch @panic("e");
+    exp.work.init() catch @panic("ooom");
     exp.string.init();
 
     if (config.dst) {
