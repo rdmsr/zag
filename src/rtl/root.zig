@@ -25,7 +25,7 @@ pub const Prng = @import("prng.zig");
 pub const mem = @import("mem.zig");
 pub const rcu = @import("rcu.zig");
 
-pub fn comptime_error(comptime msg: []const u8, args: anytype) void {
+pub fn comptime_error(comptime msg: []const u8, args: anytype) noreturn {
     @compileError(std.fmt.comptimePrint(msg, args));
 }
 
@@ -33,6 +33,7 @@ const InterfaceError = enum {
     MissingField,
     FieldType,
     MissingMethod,
+    MethodType,
     ParameterCount,
     ReturnType,
     ParameterType,
@@ -40,36 +41,40 @@ const InterfaceError = enum {
     TypeDeclaration,
     MissingVariable,
     VariableType,
+    InvalidSchemaDecl,
 };
 
-fn interface_error(comptime err: InterfaceError, args: anytype) void {
+fn interface_error(comptime err: InterfaceError, args: anytype) noreturn {
     const msg = switch (err) {
-        .MissingField => "Expected field '{s}' of type '{s}' in type '{s}'" ++
+        .MissingField => "Expected field '{s}' of type '{s}' in type '{s}' " ++
             "required by '{s}'",
-        .FieldType => "Expected field '{s}' of type '{s}' in type '{s}'" ++
+        .FieldType => "Expected field '{s}' of type '{s}' in type '{s}' " ++
             "required by '{s}', got '{s}'",
         .MissingMethod => "Expected method '{s}' in type '{s}' " ++
             "required by '{s}'",
+        .MethodType => "Declaration '{s}' in type '{s}' is required to be " ++
+            "a method of type '{s}' by '{s}', but got '{s}'",
         .ParameterCount => "Parameter count mismatch in method '{s}' " ++
-            "in type '{s}'" ++ "required by '{s}'",
-        .ReturnType => "Return type mismatch in method '{s}' in type '{s}'" ++
+            "in type '{s}' required by '{s}'",
+        .ReturnType => "Return type mismatch in method '{s}' in type '{s}' " ++
             "required by '{s}'",
         .ParameterType => "Parameter type mismatch in method '{s}' in " ++
             "type '{s}' required by '{s}'",
-        .MissingType => "Expected type declaration '{s}' in type '{s}'" ++
+        .MissingType => "Expected type declaration '{s}' in type '{s}' " ++
             "required by '{s}'",
         .TypeDeclaration => "Declaration '{s}' in type '{s}' " ++
-            "is required to be a" ++ "type by '{s}', but got '{s}'",
+            "is required to be a type by '{s}', but got '{s}'",
         .MissingVariable => "Expected variable declaration '{s}' " ++
-            "in type '{s}'" ++ "required by '{s}'",
-        .VariableType => "Declaration '{s}' in type '{s}' is required to be" ++
+            "in type '{s}' required by '{s}'",
+        .VariableType => "Declaration '{s}' in type '{s}' is required to be " ++
             "a variable of type '{s}' by '{s}', but got '{s}'",
+        .InvalidSchemaDecl => "Schema declaration '{s}' in '{s}' must be " ++
+            "a type or function, got '{s}'",
     };
     comptime_error(msg, args);
 }
 
 /// Asserts that a given type `T` matches the schema declared by `I`.
-/// This includes public methods and fields.
 pub fn assert_interface(T: type, I: type) void {
     const tinfo = @typeInfo(I);
     const info = tinfo.@"struct";
@@ -98,61 +103,69 @@ pub fn assert_interface(T: type, I: type) void {
     inline for (tinfo.@"struct".decl_names) |decl| {
         const member = @field(I, decl);
         const MemberType = @TypeOf(member);
-        const member_type_name = @typeName(MemberType);
 
-        const impl_member = @field(T, decl);
-        const ImplType = @TypeOf(impl_member);
-        const impl_type_name = @typeName(ImplType);
+        const ExpectedType = if (MemberType == type)
+            member
+        else if (@typeInfo(MemberType) == .@"fn")
+            MemberType
+        else
+            interface_error(
+                .InvalidSchemaDecl,
+                .{ decl, I_name, @typeName(MemberType) },
+            );
 
-        if (@typeInfo(@TypeOf(member)) == .@"fn") {
-            if (!@hasDecl(T, decl)) {
-                interface_error(.MissingMethod, .{ decl, T_name, I_name });
-            }
-
-            const IfaceFnType = @TypeOf(member);
-
-            if (IfaceFnType != ImplType) {
-                const iface_fn = @typeInfo(IfaceFnType).@"fn";
-                const impl_fn = @typeInfo(ImplType).@"fn";
-
-                if (iface_fn.param_types.len != impl_fn.param_types.len) {
-                    interface_error(.ParameterCount, .{ decl, T_name, I_name });
-                }
-                if (iface_fn.return_type != impl_fn.return_type) {
-                    interface_error(.ReturnType, .{ decl, T_name, I_name });
-                }
-
-                for (iface_fn.param_types, impl_fn.param_types) |a, b| {
-                    if (a != b) {
-                        interface_error(
-                            .ParameterType,
-                            .{ decl, T_name, I_name },
-                        );
-                    }
-                }
-            }
-        } else if (MemberType == type) {
-            if (!@hasDecl(T, decl)) {
+        if (!@hasDecl(T, decl)) {
+            if (ExpectedType == type) {
                 interface_error(.MissingType, .{ decl, T_name, I_name });
+            } else if (@typeInfo(ExpectedType) == .@"fn") {
+                interface_error(.MissingMethod, .{ decl, T_name, I_name });
+            } else {
+                interface_error(.MissingVariable, .{ decl, T_name, I_name });
             }
+        }
 
+        const ImplType = @TypeOf(@field(T, decl));
+
+        if (ExpectedType == type) {
             if (ImplType != type) {
                 interface_error(
                     .TypeDeclaration,
-                    .{ decl, T_name, I_name, impl_type_name },
+                    .{ decl, T_name, I_name, @typeName(ImplType) },
                 );
             }
-        } else {
-            if (!@hasDecl(T, decl)) {
-                interface_error(.MissingVariable, .{ decl, T_name, I_name });
+        } else if (@typeInfo(ExpectedType) == .@"fn") {
+            if (@typeInfo(ImplType) != .@"fn") {
+                interface_error(.MethodType, .{
+                    decl,
+                    T_name,
+                    @typeName(ExpectedType),
+                    I_name,
+                    @typeName(ImplType),
+                });
             }
 
-            if (ImplType != MemberType) {
-                interface_error(
-                    .VariableType,
-                    .{ decl, T_name, member_type_name, I_name, impl_type_name },
-                );
+            const iface_fn = @typeInfo(ExpectedType).@"fn";
+            const impl_fn = @typeInfo(ImplType).@"fn";
+
+            if (iface_fn.param_types.len != impl_fn.param_types.len) {
+                interface_error(.ParameterCount, .{ decl, T_name, I_name });
             }
+            if (iface_fn.return_type != impl_fn.return_type) {
+                interface_error(.ReturnType, .{ decl, T_name, I_name });
+            }
+            for (iface_fn.param_types, impl_fn.param_types) |a, b| {
+                if (a != b) {
+                    interface_error(.ParameterType, .{ decl, T_name, I_name });
+                }
+            }
+        } else if (ImplType != ExpectedType) {
+            interface_error(.VariableType, .{
+                decl,
+                T_name,
+                @typeName(ExpectedType),
+                I_name,
+                @typeName(ImplType),
+            });
         }
     }
 }

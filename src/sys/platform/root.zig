@@ -19,21 +19,13 @@ pub const acpi = @import("acpi/root.zig");
 pub const read_time = p.time.read_time;
 
 const ImplSchema = struct {
-    pub const name: []const u8 = undefined;
-    pub fn early_init() void {}
-    pub fn late_init() void {}
-    pub fn debug_write(c: u8) void {
-        _ = c;
-    }
-    pub fn debug_read() u8 {
-        unreachable;
-    }
-    pub fn send_ipi(cpu: u32) void {
-        _ = cpu;
-    }
-    pub fn arm_timer(ns: rtl.Duration) void {
-        _ = ns;
-    }
+    pub const name = []const u8;
+    pub const early_init = fn () void;
+    pub const late_init = fn () void;
+    pub const debug_write = fn (u8) void;
+    pub const debug_read = fn () u8;
+    pub const send_ipi = fn (u32) void;
+    pub const arm_timer = fn (rtl.Duration) void;
 };
 
 comptime {

@@ -13,16 +13,14 @@ pub const impl = switch (config.arch) {
 };
 
 const ImplSchema = struct {
-    pub const ThreadContext = struct {};
+    pub const ThreadContext = type;
 
     /// Maximum number of pages that can be flushed by individual TLB flushes
     /// before it is more efficient to flush the entire TLB.
-    pub const tlb_max_pages = 0;
+    pub const tlb_max_pages = comptime_int;
 
     /// Set the hardware interrupt priority level.
-    pub fn set_hardware_ipl(level: ipl.Ipl) void {
-        _ = level;
-    }
+    pub const set_hardware_ipl = fn (ipl.Ipl) void;
 
     /// Read a per-cpu pointer on another CPU.
     pub fn percpu_ptr_other(variable: anytype, id: u32) @TypeOf(variable) {
@@ -33,132 +31,78 @@ const ImplSchema = struct {
     pub fn percpu_ptr(variable: anytype) @TypeOf(variable) {}
 
     /// Flush the entire TLB on the current CPU.
-    pub fn flush_full_tlb() void {}
+    pub const flush_full_tlb = fn () void;
 
     /// Flush the TLB entry matching `va` on the current CPU.
-    pub fn flush_tlb(va: r.VAddr) void {
-        _ = va;
-    }
+    pub const flush_tlb = fn (r.VAddr) void;
 
     /// Load the address space rooted at `root`.
-    pub fn activate_aspace(pa: r.PAddr) void {
-        _ = pa;
-    }
+    pub const activate_aspace = fn (r.PAddr) void;
 
     /// Enable interrupts.
-    pub fn enable_interrupts() void {}
+    pub const enable_interrupts = fn () void;
 
     /// Disable interrupts.
     /// Return the previous interrupt state.
-    pub fn disable_interrupts() bool {
-        return false;
-    }
+    pub const disable_interrupts = fn () bool;
 
     /// Halt the CPU. This is called on crashes.
-    pub fn halt() void {}
+    pub const halt = fn () void;
 
     /// Restore the state of interrupts.
-    pub fn restore_interrupts(state: bool) void {
-        _ = state;
-    }
+    pub const restore_interrupts = fn (bool) void;
 
     /// Implementation-defined early initialization.
-    pub fn early_init() void {}
+    pub const early_init = fn () void;
 
     /// Raise software IPL to the given value.
     /// Returns true if the raise failed.
-    pub fn raise_software_ipl(new: ke.Ipl, old: *ke.Ipl) bool {
-        _ = new;
-        _ = old;
-        unreachable;
-    }
+    pub const raise_software_ipl = fn (ke.Ipl, *ke.Ipl) bool;
+
     /// Lower software IPL to the given value.
     /// Returns true if the lower failed.
-    pub fn lower_software_ipl(new: ke.Ipl, old: *ke.Ipl) bool {
-        _ = new;
-        _ = old;
-        unreachable;
-    }
+    pub const lower_software_ipl = fn (ke.Ipl, *ke.Ipl) bool;
 
     /// Return a pointer to the current thread.
     /// This must be atomic with regards to migration (i.e this should be a
     /// consistent pointer no matter what).
-    pub fn current_thread() ?*ke.Thread {
-        unreachable;
-    }
+    pub const current_thread = fn () ?*ke.Thread;
 
     /// Try to read a u8 from `src` into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_read8(src: *const anyopaque, dst: *u8) bool {
-        _ = src;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_read8 = fn (*const anyopaque, *u8) bool;
 
     /// Try to read a u16 from `src` into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_read16(src: *const anyopaque, dst: *u16) bool {
-        _ = src;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_read16 = fn (*const anyopaque, *u16) bool;
 
     /// Try to read a u32 from `src` into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_read32(src: *const anyopaque, dst: *u32) bool {
-        _ = src;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_read32 = fn (*const anyopaque, *u32) bool;
 
     /// Try to read a u64 from `src` into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_read64(src: *const anyopaque, dst: *u64) bool {
-        _ = src;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_read64 = fn (*const anyopaque, *u64) bool;
 
     /// Try to write a u8 into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_write8(dst: *anyopaque, val: u8) bool {
-        _ = val;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_write8 = fn (*anyopaque, u8) bool;
 
     /// Try to write a u16 into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_write16(dst: *anyopaque, val: u16) bool {
-        _ = val;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_write16 = fn (*anyopaque, u16) bool;
 
     /// Try to write a u32 into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_write32(dst: *anyopaque, val: u32) bool {
-        _ = val;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_write32 = fn (*anyopaque, u32) bool;
 
     /// Try to write a u64 into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_write64(dst: *anyopaque, val: u64) bool {
-        _ = val;
-        _ = dst;
-        unreachable;
-    }
+    pub const try_write64 = fn (*anyopaque, u64) bool;
 
     /// Try to copy N bytes from `src` into `dst`.
     /// Returns true if a fault occurred.
-    pub fn try_copy(dst: *anyopaque, src: *const anyopaque, n: usize) bool {
-        _ = src;
-        _ = dst;
-        _ = n;
-        unreachable;
-    }
+    pub const try_copy = fn (*anyopaque, *const anyopaque, usize) bool;
 };
 
 comptime {

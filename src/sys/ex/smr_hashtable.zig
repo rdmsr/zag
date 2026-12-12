@@ -448,27 +448,16 @@ pub fn TableType(
     comptime link_field: []const u8,
     comptime Context: type,
 ) type {
+    const K = if (@hasDecl(Context, "Key") and @TypeOf(Context.Key) == type)
+        Context.Key
+    else
+        void;
     comptime rtl.assert_interface(Context, struct {
-        pub const Key = Context.Key;
-        pub fn hash(key: Key, seed: usize) u32 {
-            _ = key;
-            _ = seed;
-            unreachable;
-        }
-        pub fn eql(a: Key, b: Key) bool {
-            _ = a;
-            _ = b;
-            unreachable;
-        }
-        pub fn key_of(obj: *T) Key {
-            _ = obj;
-            unreachable;
-        }
-
-        pub fn is_alive(obj: *T) bool {
-            _ = obj;
-            unreachable;
-        }
+        pub const Key = type;
+        pub const hash = fn (K, usize) u32;
+        pub const eql = fn (K, K) bool;
+        pub const key_of = fn (*T) K;
+        pub const is_alive = fn (*T) bool;
     });
 
     return struct {
