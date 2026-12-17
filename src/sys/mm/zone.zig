@@ -1009,7 +1009,7 @@ pub const Zone = struct {
                         const smr = self.smr orelse unreachable;
 
                         // Stamp the now-full magazine.
-                        free_mag.seq = ke.smr.deferred_advance(smr);
+                        free_mag.seq = smr.deferred_advance();
                     }
 
                     break true;
@@ -1101,7 +1101,7 @@ pub const Zone = struct {
 
         if (self.smr) |smr| {
             // Direct frees must synchronize, the object is instantly reusable.
-            _ = ke.smr.synchronize(smr);
+            smr.synchronize();
             if (self.smr_reclaim) |reclaim| reclaim(obj);
         }
 
@@ -1555,10 +1555,10 @@ pub const Zone = struct {
             if (self.smr) |smr| {
                 // The stamp may still be uncommitted if the magazine never
                 // reached the zone depot.
-                ke.smr.deferred_advance_commit(smr, magazine.seq);
+                smr.deferred_advance_commit(magazine.seq);
 
                 // Wait until we can destroy the magazine.
-                _ = ke.smr.wait(smr, magazine.seq);
+                smr.wait(magazine.seq);
             }
         }
 
@@ -1707,7 +1707,7 @@ pub const Zone = struct {
 
         if (dst.buggify(@src())) return false;
 
-        return ke.smr.poll(smr, head.seq, false);
+        return smr.poll(head.seq, false);
     }
 
     /// Deferred free-time work for SMR zones, ran when a full magazine
@@ -1751,7 +1751,7 @@ pub const Zone = struct {
 
         // The last magazine has the newest stamp, committing it covers them
         // all.
-        ke.smr.deferred_advance_commit(smr, tail.seq);
+        smr.deferred_advance_commit(tail.seq);
     }
 
     /// Try to rebalance the zone and cpu depots w.r.t to each other
@@ -1985,13 +1985,15 @@ pub fn late_init() linksection(r.init) void {
     smr_zone.init("SMR", .{});
     smr_cpu_zone.init("SMR CPU", @sizeOf(ke.smr.Cpu) * ke.ncpus, .{});
 
-    smr_sys_domain = smr_domain_create(false) catch
+    smr_sys_domain = smr_domain_create(.NonPreemptible) catch
         @panic("Failed to create smr domain");
-    smr_sys_preempt_domain = smr_domain_create(true) catch
+    smr_sys_preempt_domain = smr_domain_create(.Preemptible) catch
         @panic("Failed to create smr domain");
 }
 
-pub fn smr_domain_create(preempt: bool) !*ke.smr.Domain {
+pub fn smr_domain_create(
+    preempt: ke.smr.Domain.PreemptionStatus,
+) !*ke.smr.Domain {
     var dom: *ke.smr.Domain = try smr_zone.create();
     dom.cpus = @ptrCast(@alignCast(try smr_cpu_zone.alloc(.{})));
     dom.init(preempt);

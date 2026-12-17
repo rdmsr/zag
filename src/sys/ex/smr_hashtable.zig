@@ -333,7 +333,7 @@ const Core = struct {
         state.current_shift = state.new_shift;
         self.state.store(state, .release);
 
-        ke.smr.synchronize(self.smr);
+        self.smr.synchronize();
 
         self.buckets[old_idx].store(undefined, .monotonic);
 

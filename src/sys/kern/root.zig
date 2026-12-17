@@ -90,21 +90,13 @@ pub const shootdown = struct {
 };
 
 pub const smr = struct {
-    pub const advance = p.smr.advance;
-    pub const deferred_advance = p.smr.deferred_advance;
-    pub const deferred_advance_commit = p.smr.deferred_advance_commit;
-    pub const exit = p.smr.exit;
-    pub const enter = p.smr.enter;
-    pub const poll = p.smr.poll;
-    pub const wait = p.smr.wait;
-    pub const synchronize = p.smr.synchronize;
-
     pub const seq_invalid = p.smr.seq_invalid;
 
     // These are under the smr namespace because SMR is small subsystem itself.
     pub const Domain = p.smr.Domain;
     pub const Cpu = p.smr.Cpu;
     pub const Sequence = p.smr.Sequence;
+    pub const PtrType = p.smr.PtrType;
 };
 
 pub const ipi = struct {
