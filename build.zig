@@ -67,6 +67,7 @@ pub fn build(b: *std.Build) void {
         .optimize = optimize,
         .imports = &.{
             .{ .name = "rtl", .module = rtl_module },
+            .{ .name = "arch", .module = arch_module },
         },
     });
 

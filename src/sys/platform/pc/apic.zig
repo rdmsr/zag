@@ -7,9 +7,10 @@ const tsc = @import("tsc.zig");
 const r = @import("root");
 const pl = r.pl;
 const plp = pl.private;
-const acpi = r.pl.acpi;
 const mm = r.mm;
 const ke = r.ke;
+
+const acpi = @import("firmware").acpi;
 
 const MadtLapic = extern struct {
     header: acpi.MadtEntryHeader,
@@ -86,12 +87,12 @@ const log = std.log.scoped(.apic);
 
 fn xapic_write(register: ApicRegisters, value: u32) void {
     const lapic_base = xapic_address orelse return;
-    r.mmio_write(u32, lapic_base + @backingInt(register), value);
+    amd64.mmio_write(u32, lapic_base + @backingInt(register), value);
 }
 
 fn xapic_read(register: ApicRegisters) u32 {
     const lapic_base = xapic_address orelse return 0;
-    return r.mmio_read(u32, lapic_base + @backingInt(register));
+    return amd64.mmio_read(u32, lapic_base + @backingInt(register));
 }
 
 fn x2apic_write(register: ApicRegisters, value: u64) void {
@@ -253,7 +254,7 @@ pub fn eoi() void {
 }
 
 pub fn init() linksection(r.init) void {
-    var iter = acpi.madt.iterator();
+    var iter = pl.acpi.madt.iterator();
 
     const cur_cpu_id = get_id();
 
@@ -273,7 +274,7 @@ pub fn init() linksection(r.init) void {
     }
 
     // Now, actually iterate and add the APIC IDs to the list.
-    iter = acpi.madt.iterator();
+    iter = pl.acpi.madt.iterator();
 
     while (iter.next()) |entry| {
         switch (entry.type) {

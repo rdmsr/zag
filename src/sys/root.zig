@@ -31,14 +31,6 @@ pub var kernel_pfndb_base: usize = 0;
 
 pub var boot_info: *BootInfo = undefined;
 
-pub inline fn mmio_read(comptime T: type, addr: usize) T {
-    return @as(*volatile T, @ptrFromInt(addr)).*;
-}
-
-pub inline fn mmio_write(comptime T: type, addr: usize, value: T) void {
-    @as(*volatile T, @ptrFromInt(addr)).* = value;
-}
-
 pub const std_options = std.Options{
     .logFn = ke.log.log,
 };

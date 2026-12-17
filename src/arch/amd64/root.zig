@@ -194,6 +194,14 @@ pub fn pio_write(comptime T: type, port: u16, value: T) void {
     }
 }
 
+pub inline fn mmio_read(comptime T: type, addr: usize) T {
+    return @as(*volatile T, @ptrFromInt(addr)).*;
+}
+
+pub inline fn mmio_write(comptime T: type, addr: usize, value: T) void {
+    @as(*volatile T, @ptrFromInt(addr)).* = value;
+}
+
 pub const RFlags = bitpack struct(u64) {
     carry: bool,
     reserved0: u1,

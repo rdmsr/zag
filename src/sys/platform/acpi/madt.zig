@@ -1,7 +1,6 @@
 //! Code for iterating the MADT.
 const r = @import("root");
-
-const acpi = r.pl.acpi;
+const acpi = @import("firmware").acpi;
 
 pub var madt_ptr: ?*acpi.Madt = null;
 

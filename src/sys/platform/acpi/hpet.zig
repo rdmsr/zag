@@ -1,9 +1,12 @@
 //! HPET driver.
 const std = @import("std");
+const arch = @import("arch");
+
+const acpi = @import("firmware").acpi;
+
 const r = @import("root");
 const pl = r.pl;
 const plp = pl.private;
-const acpi = pl.acpi;
 const mm = r.mm;
 const ke = r.ke;
 
@@ -25,20 +28,20 @@ pub fn init(hpet: *acpi.HpetTable) linksection(r.init) void {
     hpet_regs = @ptrFromInt(mm.p2v(hpet.base_address.address));
 
     hpet_timer.frequency = femtos_per_s /
-        (r.mmio_read(u64, @intFromPtr(&hpet_regs.general_capabilities)) >> 32);
+        (arch.mmio_read(u64, @intFromPtr(&hpet_regs.general_capabilities)) >> 32);
 
     // Disable timer.
-    r.mmio_write(u64, @intFromPtr(&hpet_regs.general_configuration), 0);
+    arch.mmio_write(u64, @intFromPtr(&hpet_regs.general_configuration), 0);
 
     // Reset counter.
-    r.mmio_write(u64, @intFromPtr(&hpet_regs.main_counter_value), 0);
+    arch.mmio_write(u64, @intFromPtr(&hpet_regs.main_counter_value), 0);
 
     // Enable timer.
-    r.mmio_write(u64, @intFromPtr(&hpet_regs.general_configuration), 1);
+    arch.mmio_write(u64, @intFromPtr(&hpet_regs.general_configuration), 1);
 
     plp.time.register_source(&hpet_timer);
 }
 
 fn read_hpet() u64 {
-    return r.mmio_read(u64, @intFromPtr(&hpet_regs.main_counter_value));
+    return arch.mmio_read(u64, @intFromPtr(&hpet_regs.main_counter_value));
 }

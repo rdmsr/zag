@@ -4,8 +4,9 @@ const std = @import("std");
 const r = @import("root");
 const pl = r.pl;
 const plp = pl.private;
-const acpi = pl.acpi;
 const ke = r.ke;
+
+const acpi = @import("firmware").acpi;
 
 var pm_timer: plp.TimeCounter = .{
     .name = "ACPI",
