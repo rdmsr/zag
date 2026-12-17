@@ -52,7 +52,10 @@ pub fn add_run(
 
     if (plat.arch != .x86_64 or uefi) {
         qemu.addArg("-drive");
-        qemu.addPrefixedFileArg("if=pflash,format=raw,readonly=on,file=", ovmf.path(ovmf_fd));
+        qemu.addPrefixedFileArg(
+            "if=pflash,format=raw,readonly=on,file=",
+            ovmf.path(ovmf_fd),
+        );
     }
 
     qemu.addArgs(extra_qemu_args);
@@ -96,8 +99,12 @@ pub fn add_run(
                     qemu.addArgs(&.{ "-enable-kvm", "-cpu", "host,+invtsc" });
             }
         },
-        .aarch64 => qemu.addArgs(&.{ "-machine", "virt", "-cpu", "cortex-a57", "-device", "ramfb" }),
-        .riscv64 => qemu.addArgs(&.{ "-machine", "virt", "-m", "1G", "-device", "ramfb" }),
+        .aarch64 => qemu.addArgs(
+            &.{ "-machine", "virt", "-cpu", "cortex-a57", "-device", "ramfb" },
+        ),
+        .riscv64 => qemu.addArgs(
+            &.{ "-machine", "virt", "-m", "1G", "-device", "ramfb" },
+        ),
         else => {},
     }
 

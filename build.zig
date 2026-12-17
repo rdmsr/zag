@@ -174,12 +174,16 @@ fn query_for_platform(plat: config.Platform) std.Target.Query {
 
     switch (plat.arch) {
         .x86_64 => {
-            const f = std.Target.Cpu.Feature.FeatureSetFns(std.Target.x86.Feature);
+            const f = std.Target.Cpu.Feature.FeatureSetFns(
+                std.Target.x86.Feature,
+            );
             q.abi = .sf;
             q.cpu_features_sub = f.featureSet(&.{ .mmx, .sse, .sse2 });
         },
         .aarch64 => {
-            const f = std.Target.Cpu.Feature.FeatureSetFns(std.Target.aarch64.Feature);
+            const f = std.Target.Cpu.Feature.FeatureSetFns(
+                std.Target.aarch64.Feature,
+            );
             q.cpu_features_sub = f.featureSet(&.{ .fp_armv8, .neon });
         },
         .riscv64 => {},
