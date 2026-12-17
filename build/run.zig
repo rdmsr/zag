@@ -8,13 +8,13 @@ const QemuArgs = struct {
     args: [][]u8,
 };
 
-fn genSeed(b: *std.Build) u64 {
+fn gen_seed(b: *std.Build) u64 {
     var seed: u64 = 0;
     b.graph.io.random(std.mem.asBytes(&seed));
     return seed;
 }
 
-pub fn addRun(
+pub fn add_run(
     b: *std.Build,
     kernel: *std.Build.Step.Compile,
     loader: *std.Build.Step.Compile,
@@ -24,7 +24,7 @@ pub fn addRun(
     const run_step = b.step("run", "Run the kernel");
     const uefi = b.option(bool, "uefi", "Boot with UEFI firmware") orelse false;
     const debug = b.option(bool, "debug", "Boot in debug mode") orelse false;
-    const dst_seed = b.option(u64, "seed", "Seed for DST") orelse genSeed(b);
+    const dst_seed = b.option(u64, "seed", "Seed for DST") orelse gen_seed(b);
     const extra_qemu_args = b.option(
         []const []const u8,
         "qemu-args",
@@ -33,7 +33,7 @@ pub fn addRun(
 
     const limine = b.dependency("limine", .{});
     const ovmf = b.dependency("ovmf", .{});
-    const iso_out = image.addIso(b, plat.arch, "myos", kernel, loader, limine);
+    const iso_out = image.add_iso(b, plat.arch, "myos", kernel, loader, limine);
 
     const qemu_bin = switch (plat.arch) {
         .x86_64 => "qemu-system-x86_64",

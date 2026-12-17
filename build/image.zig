@@ -2,7 +2,7 @@ const std = @import("std");
 
 const Arch = std.Target.Cpu.Arch;
 
-fn addLimineTool(b: *std.Build, limine: *std.Build.Dependency) *std.Build.Step.Compile {
+fn add_limine(b: *std.Build, limine: *std.Build.Dependency) *std.Build.Step.Compile {
     const tool = b.addExecutable(.{ .name = "limine", .root_module = b.createModule(.{
         .target = b.graph.host,
         .link_libc = true,
@@ -16,7 +16,7 @@ pub const IsoResult = struct {
     path: std.Build.LazyPath,
 };
 
-pub fn addIso(
+pub fn add_iso(
     b: *std.Build,
     arch: Arch,
     image_name: []const u8,
@@ -24,7 +24,7 @@ pub fn addIso(
     loader: *std.Build.Step.Compile,
     limine: *std.Build.Dependency,
 ) IsoResult {
-    const limine_tool = addLimineTool(b, limine);
+    const limine_tool = add_limine(b, limine);
     const kernel_bin = kernel.getEmittedBin();
     const loader_bin = loader.getEmittedBin();
 

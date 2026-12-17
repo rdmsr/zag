@@ -28,7 +28,7 @@ pub const Config = struct {
     dst: bool,
 };
 
-pub fn parseConfig(b: *std.Build) !Config {
+pub fn parse_config(b: *std.Build) !Config {
     const gpa = b.allocator;
     var arena_allocator: std.heap.ArenaAllocator = .init(gpa);
     defer arena_allocator.deinit();
@@ -49,7 +49,7 @@ pub fn parseConfig(b: *std.Build) !Config {
     );
 }
 
-pub fn getPlatform(config: Config) !Platform {
+pub fn get_platform(config: Config) !Platform {
     var ret = Platform{
         .arch = switch (config.arch) {
             .amd64 => .x86_64,
