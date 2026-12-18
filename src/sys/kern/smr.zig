@@ -75,11 +75,11 @@ pub fn PtrType(comptime T: type) type {
             return @atomicLoad(T, &ptr.raw, .monotonic);
         }
 
-        pub fn store(ptr: *const Ptr, val: T) T {
+        pub fn store(ptr: *Ptr, val: T) void {
             @atomicStore(T, &ptr.raw, val, .release);
         }
 
-        pub fn store_relaxed(ptr: *const Ptr, val: T) T {
+        pub fn store_relaxed(ptr: *Ptr, val: T) void {
             @atomicStore(T, &ptr.raw, val, .monotonic);
         }
     };
@@ -328,8 +328,9 @@ pub const Domain = struct {
 
         if (tracker.cpu == null) {
             tracker.owner.link.remove();
+            tracker.ipl = ipl;
             // We didn't get preempted, simply exit as we would normally.
-            exit(dom, ipl);
+            exit_nopreempt(dom, tracker);
             return;
         }
 
