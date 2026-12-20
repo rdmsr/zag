@@ -13,8 +13,8 @@
             .hash = "N-V-__8AAAAAjAwsopZIlbp4U6NN1Eh573uVdLTwl1mkFUug",
         },
         .zonfig = .{
-            .url = "git+https://github.com/rdmsr/zonfig#f6993ba24dc09cbbc0983c95fe0d44451eac21c2",
-            .hash = "zonfig-0.1.0-V0D8-ZNLFADUHr-D8T210YE_UluwZOmKDH480eJsxYAh",
+            .url = "git+https://github.com/rdmsr/zonfig.git?ref=HEAD#47a1a221a9f13bce62f8c35e77ecb0f1b2a60c1d",
+            .hash = "zonfig-0.1.0-V0D8-Q5OFACa-2v7HFClfFSCbsmVlQaUiZxVj25lwEhL",
         },
     },
 
