@@ -23,6 +23,7 @@ pub fn init() void {
 
     exp.work.init() catch @panic("ooom");
     exp.string.init();
+    exp.smr_radix.init();
 
     if (config.dst) {
         dst.enable();
