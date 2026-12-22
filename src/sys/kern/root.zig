@@ -95,6 +95,7 @@ pub const smr = struct {
     // These are under the smr namespace because SMR is small subsystem itself.
     pub const Domain = p.smr.Domain;
     pub const Cpu = p.smr.Cpu;
+    pub const Tracker = p.smr.Tracker;
     pub const Sequence = p.smr.Sequence;
     pub const PtrType = p.smr.PtrType;
 };
