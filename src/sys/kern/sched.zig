@@ -604,7 +604,7 @@ fn calendar_queue_increment(cpu: *PerCpu) void {
 fn pick_realtime_thread(
     cpu: *PerCpu,
     minimum_prio: u8,
-    target: ?u32,
+    target: ?r.Cpu,
 ) ?*ke.Thread {
     assert(cpu.queues_lock.is_locked());
 
@@ -662,7 +662,7 @@ fn pick_realtime_thread(
     return null;
 }
 
-fn pick_batch_thread(cpu: *PerCpu, target: ?u32) ?*ke.Thread {
+fn pick_batch_thread(cpu: *PerCpu, target: ?r.Cpu) ?*ke.Thread {
     assert(cpu.queues_lock.is_locked());
     const runq = &cpu.calendar_queue;
 
@@ -725,7 +725,7 @@ fn pick_batch_thread(cpu: *PerCpu, target: ?u32) ?*ke.Thread {
     return null;
 }
 
-fn pick_idle_thread(cpu: *PerCpu, target: ?u32) ?*ke.Thread {
+fn pick_idle_thread(cpu: *PerCpu, target: ?r.Cpu) ?*ke.Thread {
     assert(cpu.queues_lock.is_locked());
     if (cpu.idle_queue.is_empty()) return null;
 
@@ -840,7 +840,7 @@ fn remove_from_queue(cpu: *PerCpu, td: *ke.Thread) void {
 }
 
 // Find a thread to preempt `cur` with.
-fn select_thread(cur: ?*ke.Thread, cpu: *PerCpu, target: ?u32) ?*ke.Thread {
+fn select_thread(cur: ?*ke.Thread, cpu: *PerCpu, target: ?r.Cpu) ?*ke.Thread {
     // First try to pick from the realtime queues.
     if (pick_realtime_thread(
         cpu,
@@ -938,7 +938,7 @@ fn should_preempt_cpu(td: *ke.Thread, cpu: *PerCpu, remote: bool) bool {
 }
 
 // Find a suitable CPU to run the thread.
-fn pick_cpu(td: *ke.Thread, slept: u64) u32 {
+fn pick_cpu(td: *ke.Thread, slept: u64) r.Cpu {
     // CPU selection policy in order:
     // 1. Pick the last CPU the thread ran on if it would run immediately or
     // if it's pinned.
@@ -968,21 +968,21 @@ fn pick_cpu(td: *ke.Thread, slept: u64) u32 {
 
     const mask = td.hard_affinity;
 
-    var least: ?u32 = null;
+    var least: ?r.Cpu = null;
     var least_load: usize = 0;
-    var least_preempt: ?u32 = null;
+    var least_preempt: ?r.Cpu = null;
     var least_preempt_load: usize = 0;
     var least_preempt_depth: usize = 0;
     var least_depth: usize = 0;
 
     for (0..ke.ncpus) |n| {
         const i = (local.pick_offset + n) % ke.ncpus;
+        const cpu = r.Cpu.from_id(@intCast(i));
 
-        if (!mask.get(i)) {
+        if (!mask.get(cpu)) {
             continue;
         }
 
-        const cpu: u32 = @truncate(i);
         const data = percpu.remote(cpu);
         const depth = data.load.load(.monotonic);
         const avg = @max(
@@ -998,7 +998,7 @@ fn pick_cpu(td: *ke.Thread, slept: u64) u32 {
             least_load = avg;
         }
 
-        if (should_preempt_cpu(td, data, i != curcpu)) {
+        if (should_preempt_cpu(td, data, cpu != curcpu)) {
             if (least_preempt == null or depth < least_preempt_depth or
                 (depth == least_preempt_depth and avg < least_preempt_load))
             {
@@ -1015,7 +1015,7 @@ fn pick_cpu(td: *ke.Thread, slept: u64) u32 {
 }
 
 // Enqueue a thread on a CPU.
-fn enqueue_on_cpu(c: u32, td: *ke.Thread) void {
+fn enqueue_on_cpu(c: r.Cpu, td: *ke.Thread) void {
     assert(td.lock.is_locked());
 
     const cpu = percpu.remote(c);
@@ -1559,26 +1559,27 @@ pub fn pin(td: *ke.Thread) void {
     td.lock.release(ipl);
 }
 
-pub fn pin_on(td: *ke.Thread, cpu: u32) void {
+pub fn pin_on(td: *ke.Thread, cpu: r.Cpu) void {
     const ipl = td.lock.acquire();
     td.last_cpu = cpu;
     td.pinned = true;
     td.lock.release(ipl);
 }
 
-fn find_most_loaded(exclude: ?*ke.CpuMask, steal: bool) ?u32 {
-    var most: ?u32 = null;
+fn find_most_loaded(exclude: ?*ke.CpuMask, steal: bool) ?r.Cpu {
+    var most: ?r.Cpu = null;
     var most_load: usize = 0;
     var most_load_avg: usize = 0;
 
-    for (0..ke.ncpus) |i| {
+    var it = ke.cpu.iter();
+    while (it.next()) |cpu_id| {
         if (exclude) |mask| {
-            if (mask.get(i)) {
+            if (mask.get(cpu_id)) {
                 continue;
             }
         }
 
-        const cpu = percpu.remote(@truncate(i));
+        const cpu = percpu.remote(cpu_id);
 
         // Check migratable threads.
         if (cpu.migratable.load(.monotonic) == 0) {
@@ -1599,16 +1600,16 @@ fn find_most_loaded(exclude: ?*ke.CpuMask, steal: bool) ?u32 {
             load_avg;
 
         if (most == null) {
-            most = @truncate(i);
+            most = cpu_id;
             most_load = load;
             most_load_avg = load_avg;
         } else if (load > most_load) {
-            most = @truncate(i);
+            most = cpu_id;
             most_load = load;
             most_load_avg = load_avg;
         } else if (load == most_load and steal) {
             if (load_avg > most_load_avg) {
-                most = @truncate(i);
+                most = cpu_id;
                 most_load = load;
                 most_load_avg = load_avg;
             }
@@ -1618,28 +1619,29 @@ fn find_most_loaded(exclude: ?*ke.CpuMask, steal: bool) ?u32 {
     return most;
 }
 
-fn find_least_loaded(exclude: ?*ke.CpuMask) ?u32 {
-    var least: ?u32 = null;
+fn find_least_loaded(exclude: ?*ke.CpuMask) ?r.Cpu {
+    var least: ?r.Cpu = null;
     var least_load: usize = 0;
 
-    for (0..ke.ncpus) |i| {
+    var it = ke.cpu.iter();
+    while (it.next()) |cpu_id| {
         if (exclude) |mask| {
-            if (mask.get(i)) {
+            if (mask.get(cpu_id)) {
                 continue;
             }
         }
 
-        const cpu = percpu.remote(@truncate(i));
+        const cpu = percpu.remote(cpu_id);
         const load = @max(
             cpu.est_load_avg.load(.monotonic),
             cpu.load_avg.load(.monotonic),
         );
 
         if (least == null) {
-            least = @truncate(i);
+            least = cpu_id;
             least_load = load;
         } else if (load < least_load) {
-            least = @truncate(i);
+            least = cpu_id;
             least_load = load;
         }
     }
@@ -1650,7 +1652,7 @@ fn find_least_loaded(exclude: ?*ke.CpuMask) ?u32 {
 fn steal_thread_from_cpu(
     cpu: *PerCpu,
     curcpu: ?*PerCpu,
-    target: ?u32,
+    target: ?r.Cpu,
 ) ?*ke.Thread {
     cpu.queues_lock.acquire_no_ipl();
     defer cpu.queues_lock.release_no_ipl();
@@ -1669,7 +1671,7 @@ fn steal_thread_from_cpu(
     return td;
 }
 
-fn steal_work(cpu: u32) void {
+fn steal_work(cpu: r.Cpu) void {
     const most = find_most_loaded(null, true);
     const c = percpu.remote(cpu);
 

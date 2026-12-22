@@ -109,10 +109,10 @@ const Pool = struct {
     /// Priority of the pool.
     prio: WorkItem.Priority,
     /// CPU this pool is on.
-    cpu: ?u32,
+    cpu: ?r.Cpu,
     total_threads: std.atomic.Value(usize),
 
-    fn init(self: *Pool, prio: WorkItem.Priority, cpu: ?u32) !void {
+    fn init(self: *Pool, prio: WorkItem.Priority, cpu: ?r.Cpu) !void {
         self.queue.init(if (prio == .Low) ke.ncpus else 1);
         self.prio = prio;
         self.cpu = cpu;
@@ -170,7 +170,7 @@ const Pool = struct {
     }
 
     /// Spawn a dynamic worker thread on this pool.
-    fn grow(self: *Pool, cpu: ?u32) void {
+    fn grow(self: *Pool, cpu: ?r.Cpu) void {
         if (self.total_threads.load(.monotonic) >=
             max_threads_for_prio(self.prio))
             return;
@@ -293,8 +293,8 @@ fn pool_manager(_: ?*anyopaque) void {
         // We have been signaled, go through every pool and grow it if needed.
         // Failure to grow is ignored, it is only a latency problem and should
         // be fixed eventually as memory is freed.
-        for (0..ke.ncpus) |i| {
-            const cpu: u32 = @intCast(i);
+        var it = ke.cpu.iter();
+        while (it.next()) |cpu| {
             const c = percpu.remote(cpu);
 
             if (c.high.should_grow()) {
@@ -316,11 +316,12 @@ fn pool_manager(_: ?*anyopaque) void {
 pub fn init() !void {
     pool_manager_event.init(.Synchronization);
 
-    for (0..ke.ncpus) |cpu| {
-        const c = percpu.remote(@intCast(cpu));
+    var it = ke.cpu.iter();
+    while (it.next()) |cpu| {
+        const c = percpu.remote(cpu);
 
-        try c.high.init(.High, @intCast(cpu));
-        try c.normal.init(.Normal, @intCast(cpu));
+        try c.high.init(.High, cpu);
+        try c.normal.init(.Normal, cpu);
     }
 
     try low.init(.Low, null);

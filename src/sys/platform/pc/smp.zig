@@ -36,13 +36,13 @@ const ApData = extern struct {
     xapic_virt_base: usize align(1),
 };
 
-fn ap_entry(cpu_id: u32) callconv(.c) noreturn {
+fn ap_entry(cpu_id: r.Cpu) callconv(.c) noreturn {
     kep.impl.init.ap_entry(cpu_id, &aps_booted);
 }
 
 fn make_thread(
     stack: usize,
-    cpu: u32,
+    cpu: r.Cpu,
 ) *ke.Thread {
     const td = mm.kalloc.create(ke.Thread, .DontWaitForMemory) catch
         @panic("Failed to allocate thread for AP");
@@ -126,8 +126,8 @@ pub fn init() linksection(r.init) void {
     data_phys.xapic_virt_base = mm.p2v(apic.xapic_base_physical);
 
     for (0..apic.apics.items.len, apic.apics.items) |i, apic_id| {
-        const cpu_id: u32 = @as(u32, @intCast(i)) + 1;
-        cpu_id_to_apic_id[cpu_id] = apic_id;
+        const cpu_id = r.Cpu.from_id(@intCast(i + 1));
+        cpu_id_to_apic_id[cpu_id.id()] = apic_id;
 
         // Allocate per-cpu data.
         const cpu_data = mm.kalloc.alloc(
@@ -145,12 +145,13 @@ pub fn init() linksection(r.init) void {
         const self_offset_offset = @intFromPtr(&kep.impl.cpu_self_offset) -
             pcpu_start;
 
-        kep.impl.cpu_offsets[cpu_id] = @intFromPtr(cpu_data.ptr) -% pcpu_start;
+        kep.impl.cpu_offsets[cpu_id.id()] =
+            @intFromPtr(cpu_data.ptr) -% pcpu_start;
 
         const off: *usize = @ptrCast(@alignCast(&cpu_data[self_offset_offset]));
 
         // copy the offset into the AP's self_offset variable
-        off.* = kep.impl.cpu_offsets[cpu_id];
+        off.* = kep.impl.cpu_offsets[cpu_id.id()];
 
         const stack_top = @intFromPtr(mm.heap.alloc(
             ap_stack_size,

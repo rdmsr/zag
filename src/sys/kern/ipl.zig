@@ -112,7 +112,7 @@ pub fn set_hardware(new: Ipl) Ipl {
 }
 
 /// Mark a software interrupt of IPL `ipl` on `cpu` as pending.
-pub fn set_softint_pending(cpu: u32, ipl: Ipl) void {
+pub fn set_softint_pending(cpu: r.Cpu, ipl: Ipl) void {
     assert(ipl.value() <= Ipl.Dispatch.value());
     _ = percpu.remote(cpu).pending_softints.bitSet(
         @intCast(ipl.value()),
@@ -121,7 +121,7 @@ pub fn set_softint_pending(cpu: u32, ipl: Ipl) void {
 }
 
 /// Mark a software interrupt of IPL `ipl` on `cpu` as handled.
-pub fn clear_softint_pending(cpu: u32, ipl: Ipl) void {
+pub fn clear_softint_pending(cpu: r.Cpu, ipl: Ipl) void {
     assert(ipl.value() <= Ipl.Dispatch.value());
     _ = percpu.remote(cpu).pending_softints.bitReset(
         @intCast(ipl.value()),

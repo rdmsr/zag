@@ -324,14 +324,15 @@ pub const QSpinLock = LockType(struct {
         rtl.barrier.fence(.release);
 
         const tail: u16 = @bitCast(Tail{
-            .cpu = @intCast(ke.cpu.current() + 1),
+            .cpu = @intCast(ke.cpu.current().id() + 1),
             .idx = @intCast(idx),
         });
         const old: Tail = @bitCast(self.data.split.tail.swap(tail, .acq_rel));
 
         if (old.cpu != 0) {
             // Someone else is already waiting, link ourselves to their node.
-            const prev = &pcpu.remote(@intCast(old.cpu - 1)).nodes[old.idx];
+            const prev_cpu = r.Cpu.from_id(@intCast(old.cpu - 1));
+            const prev = &pcpu.remote(prev_cpu).nodes[old.idx];
 
             prev.next.store(node, .release);
 

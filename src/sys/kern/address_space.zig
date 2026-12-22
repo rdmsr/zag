@@ -121,7 +121,7 @@ fn do_synchronous_shootdown(state: ShootdownState) void {
     ke.ipi.broadcast(flush_tlb, null);
 }
 
-fn flush_tlb(sender: u32, _: ?*anyopaque) void {
+fn flush_tlb(sender: r.Cpu, _: ?*anyopaque) void {
     const cpu = percpu.remote(sender);
     flush_range(cpu.sync_addr, cpu.sync_count);
 }
@@ -144,17 +144,18 @@ pub fn process_shootdowns() void {
 
     var iter = cpu.senders.iter(.monotonic);
 
-    while (iter.next()) |i| {
-        if (i == curcpu) continue;
+    while (iter.next()) |sender| {
+        if (sender == curcpu) continue;
 
-        cpu.senders.clear(i, .monotonic);
+        cpu.senders.clear(sender, .monotonic);
 
-        const states = percpu.remote(@truncate(i)).valid_states[curcpu].swap(
+        const remote = percpu.remote(sender);
+        const states = remote.valid_states[curcpu.id()].swap(
             0,
             .acquire,
         );
 
-        claimed[i] = states;
+        claimed[sender.id()] = states;
         nreq += @popCount(states);
     }
 
@@ -171,10 +172,12 @@ pub fn process_shootdowns() void {
 
     // Go through every sender and release their states.
     // Additionally flush the ranges that didn't get flushed previously.
-    for (0.., &claimed) |i, states| {
+    var cpu_iter = ke.cpu.iter();
+    while (cpu_iter.next()) |cpu_id| {
+        const states = claimed[cpu_id.id()];
         if (states == 0) continue;
 
-        const sender = percpu.remote(@truncate(i));
+        const sender = percpu.remote(cpu_id);
         var bits = states;
 
         while (bits != 0) : (bits &= bits - 1) {
@@ -218,21 +221,21 @@ pub fn submit(state: ShootdownState, target_mask: ke.CpuMask) !void {
 
     var iter = target_mask.iter();
 
-    while (iter.next()) |bit| {
-        if (bit == curcpu) continue;
+    while (iter.next()) |target| {
+        if (target == curcpu) continue;
 
-        _ = cpu.valid_states[bit].fetchOr(
+        _ = cpu.valid_states[target.id()].fetchOr(
             @as(u64, 1) << @truncate(slot),
             .release,
         );
 
-        const remote = percpu.remote(@truncate(bit));
+        const remote = percpu.remote(target);
 
         // Tell him we have something for him.
         _ = remote.npages.fetchAdd(state.npages, .monotonic);
         remote.senders.set(curcpu, .release);
 
         rtl.barrier.fence(.release);
-        kep.ipl.set_softint_pending(@truncate(bit), .Dispatch);
+        kep.ipl.set_softint_pending(target, .Dispatch);
     }
 }

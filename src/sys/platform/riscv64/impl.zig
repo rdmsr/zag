@@ -64,7 +64,7 @@ pub fn debug_read() u8 {
     }
 }
 
-pub fn send_ipi(_: u32) void {}
+pub fn send_ipi(_: r.Cpu) void {}
 pub fn arm_timer(ns: rtl.Duration) void {
     const ticks = @max(1, @as(
         u64,

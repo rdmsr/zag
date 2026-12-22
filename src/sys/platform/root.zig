@@ -4,6 +4,7 @@
 
 const config = @import("config");
 const rtl = @import("rtl");
+const r = @import("root");
 
 pub const impl = switch (config.arch) {
     .amd64 => @import("pc/impl.zig"),
@@ -24,7 +25,7 @@ const ImplSchema = struct {
     pub const late_init = fn () void;
     pub const debug_write = fn (u8) void;
     pub const debug_read = fn () u8;
-    pub const send_ipi = fn (u32) void;
+    pub const send_ipi = fn (r.Cpu) void;
     pub const arm_timer = fn (rtl.Duration) void;
 };
 
@@ -59,7 +60,7 @@ pub inline fn arm_timer(ns: rtl.Duration) void {
 }
 
 /// Send an inter-processor interrupt (IPI) to a target CPU.
-pub inline fn send_ipi(cpu: u32) void {
+pub inline fn send_ipi(cpu: r.Cpu) void {
     return impl.send_ipi(cpu);
 }
 

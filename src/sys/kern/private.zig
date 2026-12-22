@@ -23,7 +23,7 @@ const ImplSchema = struct {
     pub const set_hardware_ipl = fn (ipl.Ipl) void;
 
     /// Read a per-cpu pointer on another CPU.
-    pub fn percpu_ptr_other(variable: anytype, id: u32) @TypeOf(variable) {
+    pub fn percpu_ptr_other(variable: anytype, id: r.Cpu) @TypeOf(variable) {
         _ = id;
     }
 

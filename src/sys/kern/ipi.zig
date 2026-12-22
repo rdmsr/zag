@@ -18,7 +18,7 @@ const State = enum(u8) {
 
 const PerCpu = struct {
     /// Function to be called on other CPUs.
-    func: *const fn (u32, ?*anyopaque) void,
+    func: *const fn (r.Cpu, ?*anyopaque) void,
     /// Argument passed to the function.
     arg: ?*anyopaque,
     /// Pending work from other CPUs.
@@ -38,8 +38,8 @@ var frozen_cpus = std.atomic.Value(u32).init(0);
 /// the function finishes running. The callback is called with the sender cpu
 /// and provided argument as arguments.
 pub fn unicast(
-    cpu: u32,
-    func: *const fn (u32, ?*anyopaque) void,
+    cpu: r.Cpu,
+    func: *const fn (r.Cpu, ?*anyopaque) void,
     arg: ?*anyopaque,
 ) void {
     const ipl = ke.ipl.raise(.Dispatch);
@@ -70,7 +70,7 @@ pub fn unicast(
 /// the function finishes running. The callback is called with the sender cpu
 /// and provided argument as arguments.
 pub fn broadcast(
-    func: *const fn (u32, ?*anyopaque) void,
+    func: *const fn (r.Cpu, ?*anyopaque) void,
     arg: ?*anyopaque,
 ) void {
     const ipl = ke.ipl.raise(.Dispatch);
@@ -80,16 +80,17 @@ pub fn broadcast(
     curcpu.arg = arg;
     curcpu.counter = std.atomic.Value(u16).init(@truncate(ke.ncpus - 1));
 
-    for (0..ke.ncpus) |i| {
-        if (i == ke.cpu.current()) continue;
-        const remote = percpu.remote(@intCast(i));
+    var it = ke.cpu.iter();
+    while (it.next()) |cpu| {
+        if (cpu == ke.cpu.current()) continue;
+        const remote = percpu.remote(cpu);
 
         remote.pending.set(ke.cpu.current(), .monotonic);
 
         const state = remote.state.swap(.Pending, .release);
 
         if (state == .Idle) {
-            pl.send_ipi(@intCast(i));
+            pl.send_ipi(cpu);
         }
     }
 
@@ -105,15 +106,16 @@ pub fn broadcast(
 pub fn freeze_cpus() void {
     frozen_cpus.store(1, .monotonic);
 
-    for (0..ke.ncpus) |i| {
-        if (i == ke.cpu.current()) continue;
-        const remote = percpu.remote(@intCast(i));
+    var it = ke.cpu.iter();
+    while (it.next()) |cpu| {
+        if (cpu == ke.cpu.current()) continue;
+        const remote = percpu.remote(cpu);
         remote.pending.set(ke.cpu.current(), .monotonic);
 
         const state = remote.state.swap(.Pending, .release);
 
         if (state == .Idle) {
-            pl.send_ipi(@intCast(i));
+            pl.send_ipi(cpu);
         }
     }
 
@@ -150,25 +152,17 @@ pub fn ipi_handler() void {
             return;
         }
 
-        const words = curcpu.pending.storage.len;
+        const pending = curcpu.pending.swap(false, .monotonic);
+        var it = pending.iter();
 
-        for (0..words) |i| {
-            var word = curcpu.pending.storage[i].swap(0, .monotonic);
+        // Go through every CPU in our pending mask.
+        while (it.next()) |cpu| {
+            // Call its function and decrement the counter.
+            const remote = percpu.remote(cpu);
+            remote.func(cpu, remote.arg);
 
-            // Go through every CPU in our pending mask.
-            while (word != 0) {
-                const bit = @ctz(word);
-                const cpu = @bitSizeOf(usize) * i + bit;
-
-                // Call its function and decrement the counter.
-                const remote = percpu.remote(@intCast(cpu));
-                remote.func(@intCast(cpu), remote.arg);
-
-                // Ensure all previous memory operations complete.
-                _ = remote.counter.fetchSub(1, .release);
-
-                word &= (word - 1);
-            }
+            // Ensure all previous memory operations complete.
+            _ = remote.counter.fetchSub(1, .release);
         }
 
         // Try to make the CPU state go from running to idle, if this fails

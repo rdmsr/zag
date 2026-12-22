@@ -155,12 +155,15 @@ pub fn call_continuation(
     );
 }
 
-inline fn percpu_ptr_for(variable: anytype, cpu: u32) @TypeOf(variable) {
-    return @ptrFromInt(@intFromPtr(variable) +% cpu_offsets[cpu]);
+inline fn percpu_ptr_for(variable: anytype, cpu: r.Cpu) @TypeOf(variable) {
+    return @ptrFromInt(@intFromPtr(variable) +% cpu_offsets[cpu.id()]);
 }
 
-pub inline fn percpu_ptr_other(variable: anytype, id: u32) @TypeOf(variable) {
-    return percpu_ptr_for(variable, id);
+pub inline fn percpu_ptr_other(
+    variable: anytype,
+    cpu: r.Cpu,
+) @TypeOf(variable) {
+    return percpu_ptr_for(variable, cpu);
 }
 
 pub inline fn halt() void {

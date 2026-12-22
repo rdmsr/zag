@@ -131,6 +131,6 @@ pub fn arm_timer(duration: rtl.Duration) void {
     apic.arm_timer(duration);
 }
 
-pub fn send_ipi(target_cpu: u32) void {
-    apic.send_ipi(smp.cpu_id_to_apic_id[target_cpu], 240, 0);
+pub fn send_ipi(target_cpu: r.Cpu) void {
+    apic.send_ipi(smp.cpu_id_to_apic_id[target_cpu.id()], 240, 0);
 }

@@ -70,7 +70,7 @@ fn init() linksection(r.init) void {
     std.log.info("Welcome to the machine", .{});
     pl.early_init();
     kep.thread.init();
-    kep.cpu.init_cpu(0);
+    kep.cpu.init_cpu(.from_id(0));
     kep.turnstile.init_turnstiles();
 
     kep.sched.current_thread.local().* = &thread0;

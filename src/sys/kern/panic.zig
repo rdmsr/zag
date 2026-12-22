@@ -62,7 +62,7 @@ pub fn panic_with_frame(
     bv.crash();
 
     if (crash_count.fetchAdd(1, .monotonic) != 0) {
-        std.log.err("Recursive panic from CPU {}", .{ke.cpu.current()});
+        std.log.err("Recursive panic from CPU {}", .{ke.cpu.current().id()});
         // Another CPU has already crashed, just freeze manually right now.
 
         while (true) {
@@ -77,7 +77,7 @@ pub fn panic_with_frame(
 
     std.log.err("KERNEL PANIC: {s} on CPU {}", .{
         msg,
-        ke.cpu.current(),
+        ke.cpu.current().id(),
     });
 
     if (addr) |a| {

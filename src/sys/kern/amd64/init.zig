@@ -86,8 +86,8 @@ fn early_cpu_init() linksection(r.init) void {
     amd64.write_msr(.Efer, @bitCast(efer));
 }
 
-pub fn ap_entry(cpu_id: u32, booted: *std.atomic.Value(usize)) noreturn {
-    amd64.write_msr(.GsBase, kep.impl.cpu_offsets[cpu_id]);
+pub fn ap_entry(cpu_id: r.Cpu, booted: *std.atomic.Value(usize)) noreturn {
+    amd64.write_msr(.GsBase, kep.impl.cpu_offsets[cpu_id.id()]);
 
     early_cpu_init();
     kep.cpu.init_cpu(cpu_id);

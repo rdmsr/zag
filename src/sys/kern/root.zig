@@ -82,6 +82,8 @@ pub const log = struct {
 
 pub const cpu = struct {
     pub const current = p.cpu.current;
+    pub const iter = p.cpu.iter;
+    pub const Iterator = p.cpu.Iterator;
 };
 
 pub const shootdown = struct {

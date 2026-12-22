@@ -26,6 +26,18 @@ pub const percpu = ".data.percpu";
 pub const VAddr = usize;
 pub const PAddr = usize;
 
+pub const Cpu = enum(u16) {
+    _,
+
+    pub fn from_id(val: u16) Cpu {
+        return @fromBackingInt(val);
+    }
+
+    pub fn id(cpu: Cpu) u16 {
+        return @backingInt(cpu);
+    }
+};
+
 pub var kernel_heap_base: usize = 0;
 pub var kernel_pfndb_base: usize = 0;
 

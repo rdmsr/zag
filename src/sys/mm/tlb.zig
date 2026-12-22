@@ -77,9 +77,10 @@ pub fn reclaim_range(space: *mm.Space, va: r.VAddr, size: usize) void {
     const ipl = ke.ipl.raise(.Dispatch);
     var mask = ke.CpuMask.init(false);
 
-    for (0..ke.ncpus) |i| {
-        if (i != ke.cpu.current()) {
-            mask.set(i);
+    var it = ke.cpu.iter();
+    while (it.next()) |cpu| {
+        if (cpu != ke.cpu.current()) {
+            mask.set(cpu);
         }
     }
 

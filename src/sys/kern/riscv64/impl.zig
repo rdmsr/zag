@@ -130,9 +130,9 @@ pub inline fn percpu_ptr(variable: anytype) @TypeOf(variable) {
     return variable;
 }
 
-pub inline fn percpu_ptr_other(variable: anytype, id: u32) @TypeOf(variable) {
+pub inline fn percpu_ptr_other(variable: anytype, id: r.Cpu) @TypeOf(variable) {
     // TODO: start up harts
-    if (id != 0) @panic("secondary harts are not supported");
+    if (id.id() != 0) @panic("secondary harts are not supported");
     return variable;
 }
 

@@ -771,13 +771,15 @@ pub const Zone = struct {
 
         self.cpus = cpus_alloc();
 
-        for (0..ke.ncpus) |i| {
-            self.cpus[i].value.lock = ke.Mutex.init("Depot");
-            self.cpus[i].value.alloc = null;
-            self.cpus[i].value.free = null;
-            self.cpus[i].value.alloc_rounds = 0;
-            self.cpus[i].value.free_rounds = 0;
-            self.cpus[i].value.depot = std.mem.zeroes(Depot);
+        var it = ke.cpu.iter();
+        while (it.next()) |cpu| {
+            const c = &self.cpus[cpu.id()].value;
+            c.lock = ke.Mutex.init("Depot");
+            c.alloc = null;
+            c.free = null;
+            c.alloc_rounds = 0;
+            c.free_rounds = 0;
+            c.depot = std.mem.zeroes(Depot);
         }
     }
 
@@ -788,7 +790,7 @@ pub const Zone = struct {
             @branchHint(.likely);
 
             var buf: *anyopaque = undefined;
-            var cpu = &self.cpus[ke.cpu.current()].value;
+            var cpu = &self.cpus[ke.cpu.current().id()].value;
             cpu.lock.acquire();
 
             while (true) {
@@ -910,7 +912,7 @@ pub const Zone = struct {
 
                 // We dropped the lock, now is a good time to reload the CPU
                 // in case we got migrated.
-                cpu = &self.cpus[ke.cpu.current()].value;
+                cpu = &self.cpus[ke.cpu.current().id()].value;
                 cpu.lock.acquire();
 
                 if (cpu.alloc == null and !dst.buggify_rarely(@src())) {
@@ -977,7 +979,7 @@ pub const Zone = struct {
         if (magazines_initialized and self.flags.use_magazines) {
             @branchHint(.likely);
 
-            var cpu = &self.cpus[ke.cpu.current()].value;
+            var cpu = &self.cpus[ke.cpu.current().id()].value;
 
             cpu.lock.acquire();
 
@@ -1080,7 +1082,7 @@ pub const Zone = struct {
                 const new_mag: ?*Magazine = @ptrCast(@alignCast(raw_mag));
 
                 // Re-grab our current context.
-                cpu = &self.cpus[ke.cpu.current()].value;
+                cpu = &self.cpus[ke.cpu.current().id()].value;
                 cpu.lock.acquire();
 
                 if (new_mag) |m| {
@@ -1392,8 +1394,13 @@ pub const Zone = struct {
 
         if (trim_depot) {
             // The depot has size changed, trim the CPU depots.
-            for (0..ke.ncpus) |i| {
-                self.trim_cpu(&self.cpus[i].value, &depot, self.cpu_depot_size);
+            var it = ke.cpu.iter();
+            while (it.next()) |cpu| {
+                self.trim_cpu(
+                    &self.cpus[cpu.id()].value,
+                    &depot,
+                    self.cpu_depot_size,
+                );
             }
         }
 
@@ -1445,8 +1452,9 @@ pub const Zone = struct {
         self.depot_lock.release();
 
         // Trim all CPU depots to 0.
-        for (0..ke.ncpus) |i| {
-            self.trim_cpu(&self.cpus[i].value, &depot, 0);
+        var it = ke.cpu.iter();
+        while (it.next()) |cpu| {
+            self.trim_cpu(&self.cpus[cpu.id()].value, &depot, 0);
         }
 
         self.lock.release();
@@ -1965,8 +1973,9 @@ pub fn late_init() linksection(r.init) void {
         if (z.flags.use_magazines) {
             z.cpus = cpus_alloc();
 
-            for (0..ke.ncpus) |i| {
-                z.cpus[i] = rtl.CachePaddedType(Cpu).init(.{
+            var it = ke.cpu.iter();
+            while (it.next()) |cpu| {
+                z.cpus[cpu.id()] = rtl.CachePaddedType(Cpu).init(.{
                     .lock = ke.Mutex.init("Magazine"),
                     .alloc = null,
                     .free = null,

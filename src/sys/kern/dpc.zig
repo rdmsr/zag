@@ -76,7 +76,7 @@ pub fn enqueue(dpc: *Dpc, arg: ?*anyopaque) void {
     ke.ipl.lower(ipl);
 }
 
-fn dispatch_queue(cpu: u32) void {
+fn dispatch_queue(cpu: r.Cpu) void {
     const ipl_cpu = kep.ipl.cpu_ipl.local();
     const dpc_cpu = pcpu.local();
     const sched_cpu = kep.sched.percpu.local();

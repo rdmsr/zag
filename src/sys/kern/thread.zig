@@ -101,10 +101,10 @@ pub const Thread = struct {
     process_link: rtl.List.Entry,
 
     /// Last CPU this thread ran on.
-    last_cpu: ?u32,
+    last_cpu: ?r.Cpu,
 
     /// CPU this thread is enqueued on.
-    cpu: ?u32,
+    cpu: ?r.Cpu,
 
     /// Run queue this thread is in
     runq: ?*kep.sched.RunQueue,
@@ -549,8 +549,9 @@ pub fn stack_cache_update() ?*Stack {
 pub fn stacks_count() usize {
     var ret: usize = 0;
 
-    for (0..ke.ncpus) |i| {
-        const cpu = percpu.remote(@truncate(i));
+    var it = ke.cpu.iter();
+    while (it.next()) |cpu_id| {
+        const cpu = percpu.remote(cpu_id);
         ret += @atomicLoad(u32, &cpu.depot.count, .monotonic);
     }
 

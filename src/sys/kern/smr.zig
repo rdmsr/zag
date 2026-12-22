@@ -117,7 +117,7 @@ pub const Domain = struct {
     preempt: PreemptionStatus,
 
     fn local_cpu(dom: *Domain) *Cpu {
-        return &dom.cpus[ke.cpu.current()];
+        return &dom.cpus[ke.cpu.current().id()];
     }
 
     pub const PreemptionStatus = enum {
@@ -130,8 +130,9 @@ pub const Domain = struct {
         self.clock.write_seq = std.atomic.Value(Sequence).init(seq_init);
         self.preempt = preempt;
 
-        for (0..ke.ncpus) |i| {
-            self.cpus[i] = .{
+        var it = ke.cpu.iter();
+        while (it.next()) |cpu| {
+            self.cpus[cpu.id()] = .{
                 .current_seq = std.atomic.Value(Sequence).init(seq_invalid),
                 .stall_lock = ke.SpinLock.init("stall_lock"),
                 .stall_seq = std.atomic.Value(Sequence).init(seq_invalid),
@@ -139,7 +140,7 @@ pub const Domain = struct {
                 .stall_goal = seq_invalid,
             };
 
-            self.cpus[i].stalled.init();
+            self.cpus[cpu.id()].stalled.init();
         }
     }
 
@@ -396,8 +397,9 @@ pub const Domain = struct {
         // Current minimum value.
         var read_seq = clk_write;
 
-        for (0..ke.ncpus) |i| {
-            const cpu = &dom.cpus[i];
+        var it = ke.cpu.iter();
+        while (it.next()) |c| {
+            const cpu = &dom.cpus[c.id()];
             var seq = cpu.current_seq.load(.monotonic);
 
             while (seq != seq_invalid) {
@@ -479,8 +481,9 @@ pub const Domain = struct {
         var read_seq = last_read_seq;
 
         // Preemption is enabled, check stalled readers.
-        for (0..ke.ncpus) |i| {
-            const cpu = &dom.cpus[i];
+        var it = ke.cpu.iter();
+        while (it.next()) |c| {
+            const cpu = &dom.cpus[c.id()];
 
             var seq = cpu.stall_seq.load(.monotonic);
 
