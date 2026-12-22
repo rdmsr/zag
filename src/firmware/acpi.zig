@@ -269,3 +269,69 @@ pub const HpetRegs = extern struct {
     reserved2: [25]u64,
     main_counter_value: u64,
 };
+
+pub const Srat = extern struct {
+    header: SdtHeader,
+    reserved: [12]u8 align(1),
+};
+
+pub const SratEntry = extern struct {
+    pub const Type = enum(u8) {
+        Lapic,
+        Memory,
+        X2Apic,
+    };
+
+    pub const Header = extern struct {
+        type: Type align(1),
+        length: u8 align(1),
+    };
+
+    pub const Lapic = extern struct {
+        pub const Flags = bitpack struct(u32) {
+            enabled: bool,
+            reserved: u31,
+        };
+
+        header: Header align(1),
+        domain_low: u8 align(1),
+        apic_id: u8 align(1),
+        flags: Flags align(1),
+        sapic_eid: u8 align(1),
+        domain_high: [3]u8 align(1),
+        clock_domain: u32 align(1),
+    };
+
+    pub const Memory = extern struct {
+        pub const Flags = bitpack struct(u32) {
+            enabled: bool,
+            hotplug: bool,
+            non_volatile: bool,
+            reserved: u29,
+        };
+
+        header: Header align(1),
+        domain: u32 align(1),
+        reserved: u16 align(1),
+        base: u64 align(1),
+        length: u64 align(1),
+        reserved1: u32 align(1),
+        flags: Flags align(1),
+        reserved2: u64 align(1),
+    };
+
+    pub const X2Apic = extern struct {
+        pub const Flags = bitpack struct(u32) {
+            enabled: bool,
+            reserved: u31,
+        };
+
+        header: Header align(1),
+        reserved: u16 align(1),
+        domain: u32 align(1),
+        apic_id: u32 align(1),
+        flags: Flags align(1),
+        clock_domain: u32 align(1),
+        reserved1: u64 align(1),
+    };
+};
