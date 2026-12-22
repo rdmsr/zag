@@ -19,7 +19,7 @@ const Entry = struct {
     buggify: if (config.dst) ?*const fn () void else void,
 };
 
-pub fn DstPolicy(comptime T: type) type {
+pub fn DstPolicyType(comptime T: type) type {
     if (T == bool) {
         return enum { none, random };
     }
@@ -36,7 +36,7 @@ pub fn TunableType(
     comptime T: type,
     comptime default: T,
     comptime name: []const u8,
-    comptime dst_policy: DstPolicy(T),
+    comptime dst_policy: DstPolicyType(T),
 ) type {
     return struct {
         var storage: T = default;
@@ -117,7 +117,9 @@ fn apply_num(
 }
 
 fn apply_bool(cmdline: []const u8, entry: *const Entry) bool {
-    const value = rtl.cmdline.get_string(cmdline, entry.name) orelse return false;
+    const value = rtl.cmdline.get_string(cmdline, entry.name) orelse
+        return false;
+
     const ptr: *bool = @ptrCast(@alignCast(entry.address));
 
     if (std.mem.eql(u8, value, "true")) {

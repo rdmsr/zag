@@ -72,6 +72,7 @@ pub fn buggify_with_prob(
 
     const ints = kep.impl.disable_interrupts();
     defer kep.impl.restore_interrupts(ints);
+
     return sim.prng.chance(prob);
 }
 
@@ -92,6 +93,7 @@ pub fn prng_chance(prob: Ratio) bool {
     if (!config.dst) return false;
     const ints = kep.impl.disable_interrupts();
     defer kep.impl.restore_interrupts(ints);
+
     return sim.prng.chance(prob);
 }
 
@@ -100,6 +102,7 @@ pub fn prng_bool() bool {
     if (!config.dst) return false;
     const ints = kep.impl.disable_interrupts();
     defer kep.impl.restore_interrupts(ints);
+
     return sim.prng.boolean();
 }
 
@@ -108,6 +111,7 @@ pub fn prng_index(len: usize) usize {
     assert(len > 0);
     const ints = kep.impl.disable_interrupts();
     defer kep.impl.restore_interrupts(ints);
+
     return sim.prng.int_inclusive(usize, len - 1);
 }
 

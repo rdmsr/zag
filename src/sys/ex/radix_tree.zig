@@ -345,7 +345,7 @@ const Core = struct {
 };
 
 /// Path-compressed Radix Tree protected by SMR.
-pub fn Tree(comptime T: type, comptime key_field: []const u8) type {
+pub fn TreeType(comptime T: type, comptime key_field: []const u8) type {
     comptime {
         if (@FieldType(T, key_field) != Key) {
             @compileError("key field must be of type " ++ @typeName(Key));
@@ -353,7 +353,7 @@ pub fn Tree(comptime T: type, comptime key_field: []const u8) type {
     }
 
     return struct {
-        const Self = @This();
+        const Tree = @This();
 
         pub const Split = Core.Split;
 
@@ -381,7 +381,7 @@ pub fn Tree(comptime T: type, comptime key_field: []const u8) type {
         /// Lookup `key` in the radix tree.
         ///
         /// SMR must be entered.
-        pub fn get(self: *const Self, key: Key) ?*T {
+        pub fn get(self: *const Tree, key: Key) ?*T {
             const found = self.core.get(key) orelse return null;
             return from_key(found);
         }
@@ -393,7 +393,7 @@ pub fn Tree(comptime T: type, comptime key_field: []const u8) type {
         /// complete the operation.
         ///
         /// This must be performed under external synchronization (i.e a lock).
-        pub fn get_or_insert(self: *Self, item: *T) GetOrInsertResult {
+        pub fn get_or_insert(self: *Tree, item: *T) GetOrInsertResult {
             return switch (self.core.get_or_insert(to_key(item))) {
                 .Inserted => .Inserted,
                 .Existing => |existing| .{ .Existing = from_key(existing) },
@@ -401,11 +401,11 @@ pub fn Tree(comptime T: type, comptime key_field: []const u8) type {
             };
         }
 
-        /// Complete an insertion that was previously started by `get_or_insert`.
+        /// Complete an insertion that was started by `get_or_insert`.
         ///
         /// This must be performed under external synchronization (i.e a lock).
         pub fn insert_node(
-            self: *Self,
+            self: *Tree,
             item: *T,
             split: Split,
             node: *Node,
@@ -417,7 +417,7 @@ pub fn Tree(comptime T: type, comptime key_field: []const u8) type {
         /// If a node must be freed, return it in `to_free`.
         ///
         /// This must be done under external synchronization.
-        pub fn remove(self: *Self, key: Key) error{NotFound}!RemoveResult {
+        pub fn remove(self: *Tree, key: Key) error{NotFound}!RemoveResult {
             const res = try self.core.remove(key);
             return .{
                 .removed = from_key(res.removed),

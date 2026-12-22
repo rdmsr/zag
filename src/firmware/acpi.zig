@@ -135,10 +135,26 @@ pub const Gas = extern struct {
 
         switch (self.address_space_id) {
             .SystemMemory => switch (self.access_size) {
-                1 => arch.mmio_write(u8, self.address, @truncate(shifted_value)),
-                2 => arch.mmio_write(u16, self.address, @truncate(shifted_value)),
-                3 => arch.mmio_write(u32, self.address, @truncate(shifted_value)),
-                4 => arch.mmio_write(u64, self.address, shifted_value),
+                1 => arch.mmio_write(
+                    u8,
+                    self.address,
+                    @truncate(shifted_value),
+                ),
+                2 => arch.mmio_write(
+                    u16,
+                    self.address,
+                    @truncate(shifted_value),
+                ),
+                3 => arch.mmio_write(
+                    u32,
+                    self.address,
+                    @truncate(shifted_value),
+                ),
+                4 => arch.mmio_write(
+                    u64,
+                    self.address,
+                    shifted_value,
+                ),
                 else => unreachable,
             },
             .SystemIo => switch (self.access_size) {
