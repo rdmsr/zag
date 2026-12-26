@@ -24,6 +24,7 @@ pub fn add_run(
     const run_step = b.step("run", "Run the kernel");
     const uefi = b.option(bool, "uefi", "Boot with UEFI firmware") orelse false;
     const debug = b.option(bool, "debug", "Boot in debug mode") orelse false;
+    const numa = b.option(bool, "numa", "Boot in default NUMA mode") orelse false;
     const dst_seed = b.option(u64, "seed", "Seed for DST") orelse gen_seed(b);
     const extra_qemu_args = b.option(
         []const []const u8,
@@ -75,6 +76,25 @@ pub fn add_run(
         });
     }
 
+    if (numa) {
+        qemu.addArgs(&.{
+            "-m",
+            "1G",
+            "-smp",
+            "4",
+            "-object",
+            "memory-backend-ram,size=512M,id=m0",
+            "-object",
+            "memory-backend-ram,size=512M,id=m1",
+            "-numa",
+            "node,nodeid=0,cpus=0-1,memdev=m0",
+            "-numa",
+            "node,nodeid=1,cpus=2-3,memdev=m1",
+        });
+    } else {
+        qemu.addArgs(&.{ "-m", "1G", "-smp", "4" });
+    }
+
     switch (plat.arch) {
         .x86_64 => {
             if (conf.dst) {
@@ -94,6 +114,7 @@ pub fn add_run(
                 });
             } else {
                 qemu.addArgs(&.{ "-serial", "stdio", "-m", "1G", "-smp", "4" });
+
                 if (!debug and builtin.target.os.tag == .linux and
                     builtin.cpu.arch == .x86_64)
                     qemu.addArgs(&.{ "-enable-kvm", "-cpu", "host,+invtsc" });
