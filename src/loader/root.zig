@@ -89,16 +89,17 @@ pub const arch = switch (config.arch) {
 
 pub var impl: ImplVtable = undefined;
 pub const main = @import("main.zig").loader_main;
-
 pub const mem = @import("mem.zig");
 
 pub var loader_info: BootInfo = std.mem.zeroes(BootInfo);
 
 fn _panic(
     msg: []const u8,
-    _: ?usize,
+    ret: ?usize,
 ) noreturn {
-    std.log.err("loader panic: {s}", .{msg});
+    const return_addr = ret orelse 0;
+
+    std.log.err("loader panic: {s} {x}", .{ msg, return_addr });
 
     while (true) {
         asm volatile ("");
