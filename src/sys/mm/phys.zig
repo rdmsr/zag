@@ -261,7 +261,7 @@ pub fn init() linksection(r.init) void {
     // server.
     // We clamp this between 128 KiB and 256 MiB.
     const min_free_kb = std.math.clamp(
-        std.math.sqrt((usable_memory.load(.monotonic) / 1024) * 16),
+        std.math.sqrt((total_usable_memory / 1024) * 16),
         128,
         256 * 1024,
     );
