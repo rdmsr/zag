@@ -61,10 +61,18 @@
                 .{
                     .kind = .int,
                     .key = "ncpus",
-                    .label = "Maximal number of CPUs",
+                    .label = "Maximum number of CPUs",
                     .default = .{ .int = 64 },
                     .range = .{ .min = 1, .max = 16384 },
                     .help = "This option sets the maximum number of CPUs the kernel can support.",
+                },
+                .{
+                    .kind = .int,
+                    .key = "max_nodes",
+                    .label = "Maximum number of NUMA nodes",
+                    .default = .{ .int = 1 },
+                    .range = .{ .min = 1, .max = 256 },
+                    .help = "This option sets the maximum number of NUMA nodes the kernel can support.",
                 },
                 .{
                     .kind = .int,
