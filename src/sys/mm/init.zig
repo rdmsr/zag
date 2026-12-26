@@ -17,4 +17,5 @@ pub fn late_init() linksection(r.init) void {
     mmp.zone.late_init();
     mmp.tlb.init();
     mmp.balance.init();
+    mmp.phys.reclaim_loader();
 }

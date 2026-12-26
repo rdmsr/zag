@@ -101,6 +101,8 @@ pub var low_memory_event: ke.Event = undefined;
 
 var list_lock: ke.SpinLock = undefined;
 var free_list: PfnList = undefined;
+var reclaimable_list: PfnList = undefined;
+var reclaimable_pages: usize = 0;
 
 var free_page_event: ke.Event = undefined;
 var free_pages: usize = 0;
@@ -221,6 +223,8 @@ pub fn free_batch(batch: PfnList, count: usize) void {
 pub fn init() linksection(r.init) void {
     const memory_map = &r.boot_info.memory_map;
     free_list = .{};
+    reclaimable_list = .{};
+
     free_page_event.init(.Notification);
     low_memory_event.init(.Notification);
     list_lock = ke.SpinLock.init("PageList");
@@ -295,10 +299,18 @@ pub fn init() linksection(r.init) void {
         for (0..npages) |j| {
             const page = Pfn.from_paddr(entry.base + (j * mm.page_size));
 
-            free_list.insert_head({}, page);
-            free_pages += 1;
-
-            _ = usable_memory.fetchAdd(mm.page_size, .monotonic);
+            if (entry.type == .Free) {
+                free_list.insert_head({}, page);
+                free_pages += 1;
+                _ = usable_memory.fetchAdd(mm.page_size, .monotonic);
+            } else {
+                reclaimable_list.insert_head({}, page);
+                reclaimable_pages += 1;
+            }
         }
     }
+}
+
+pub fn reclaim_loader() void {
+    free_batch(reclaimable_list, reclaimable_pages);
 }
