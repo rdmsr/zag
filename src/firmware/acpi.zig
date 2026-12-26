@@ -9,6 +9,7 @@ pub const madt_signature = "APIC";
 pub const fadt_signature = "FACP";
 pub const mcfg_signature = "MCFG";
 pub const hpet_signature = "HPET";
+pub const srat_signature = "SRAT";
 
 pub const AddressSpaceId = enum(u8) {
     SystemMemory = 0,
@@ -80,6 +81,52 @@ pub const Madt = extern struct {
     lapic_address: u32 align(1),
     flags: u32 align(1),
     entries: [0]MadtEntryHeader align(1),
+
+    const Iterator = struct {
+        madt: *const Madt,
+        i: usize,
+
+        pub fn next(self: *Iterator) ?*const MadtEntryHeader {
+            const entries_size = self.madt.header.length - @sizeOf(Madt);
+            if (self.i >= entries_size) return null;
+            const entry: *const MadtEntryHeader = @ptrFromInt(
+                @intFromPtr(&self.madt.entries) + self.i,
+            );
+            self.i += @max(2, entry.length);
+            return entry;
+        }
+    };
+
+    pub fn iterator(madt: *const Madt) Iterator {
+        return .{
+            .madt = madt,
+            .i = 0,
+        };
+    }
+};
+
+pub const MadtLapic = extern struct {
+    header: MadtEntryHeader,
+    id: u8 align(1),
+    version: u8 align(1),
+    flags: u32 align(1),
+};
+
+pub const MadtIoapic = extern struct {
+    header: MadtEntryHeader,
+    id: u8 align(1),
+    version: u8 align(1),
+    flags: u32 align(1),
+    address: u32 align(1),
+    global_system_interrupt_base: u32 align(1),
+};
+
+pub const MadtX2Lapic = extern struct {
+    header: MadtEntryHeader,
+    reserved: u16 align(1),
+    id: u32 align(1),
+    flags: u32 align(1),
+    acpi_uid: u32 align(1),
 };
 
 /// Generic address structure.
@@ -289,13 +336,36 @@ pub const HpetRegs = extern struct {
 pub const Srat = extern struct {
     header: SdtHeader,
     reserved: [12]u8 align(1),
+    entries: [0]SratEntry align(1),
+
+    const Iterator = struct {
+        srat: *const Srat,
+        i: usize,
+
+        pub fn next(self: *Iterator) ?*const SratEntry.Header {
+            const entries_size = self.srat.header.length - @sizeOf(Srat);
+            if (self.i >= entries_size) return null;
+            const entry: *const SratEntry.Header = @ptrFromInt(
+                @intFromPtr(&self.srat.entries) + self.i,
+            );
+            self.i += @max(2, entry.length);
+            return entry;
+        }
+    };
+
+    pub fn iterator(srat: *const Srat) Iterator {
+        return .{
+            .srat = srat,
+            .i = 0,
+        };
+    }
 };
 
 pub const SratEntry = extern struct {
     pub const Type = enum(u8) {
-        Lapic,
-        Memory,
-        X2Apic,
+        LocalApic = 0,
+        Memory = 1,
+        X2LocalApic = 2,
     };
 
     pub const Header = extern struct {
@@ -303,7 +373,7 @@ pub const SratEntry = extern struct {
         length: u8 align(1),
     };
 
-    pub const Lapic = extern struct {
+    pub const LocalApic = extern struct {
         pub const Flags = bitpack struct(u32) {
             enabled: bool,
             reserved: u31,
@@ -336,7 +406,7 @@ pub const SratEntry = extern struct {
         reserved2: u64 align(1),
     };
 
-    pub const X2Apic = extern struct {
+    pub const X2LocalApic = extern struct {
         pub const Flags = bitpack struct(u32) {
             enabled: bool,
             reserved: u31,
