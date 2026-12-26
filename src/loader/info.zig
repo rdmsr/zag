@@ -1,6 +1,9 @@
-//! Loader boot protocol information.
+//! Loader boot protocol definition.
 
 const arch = @import("arch");
+
+// Kept in sync with the kernel
+pub const page_struct_size = 8;
 
 /// Represents the system memory map.
 pub const MemMap = struct {
@@ -18,6 +21,7 @@ pub const MemMap = struct {
         type: Type,
         base: usize,
         size: usize,
+        node: ?u8 = null,
     };
 
     entry_count: usize,
@@ -33,8 +37,35 @@ pub const Framebuffer = struct {
     bpp: u8,
 };
 
-// Kept in sync with the kernel
-pub const page_struct_size = 8;
+pub const Topology = struct {
+    pub const Cpu = extern struct {
+        const PackedId = bitpack struct(u32) {
+            // This limits CPU count to u24, which should be fine for now.
+            // In the future, we might want to remove this and have CPU ID be a
+            // full u32, but let's save space.
+            node_id: u8,
+            id: u24,
+        };
+
+        /// Software CPU ID (as seen by the kernel).
+        id: PackedId,
+
+        /// Hardware specific CPU ID (e.g APIC ID).
+        hw_id: u32,
+    };
+
+    pub const Node = struct {
+        hw_id: u32,
+    };
+
+    // NOTE: in the future we might want to distinguish between 'online' CPUs
+    // and 'available' CPUs.
+    num_cpus: u32,
+    num_nodes: u8,
+    cpus: ?[*]Cpu,
+    nodes: ?[*]Node,
+    node_distances: ?[*]const u8,
+};
 
 kernel_stack: usize,
 kernel_stack_size: usize,
@@ -51,4 +82,8 @@ memory_map: MemMap,
 /// Framebuffer info, if available
 framebuffer: ?Framebuffer,
 
+/// System topology.
+topology: Topology,
+
+/// Architecture-specific information.
 arch_info: arch.BootInfo,

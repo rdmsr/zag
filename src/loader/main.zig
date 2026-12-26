@@ -100,29 +100,20 @@ fn load_kernel() usize {
     return elf.entry;
 }
 
-fn cmp_entries(ctx: void, a: Entry, b: Entry) bool {
-    _ = ctx;
-    return a.base < b.base;
-}
-
 pub fn loader_main() void {
     r.arch.init();
     r.mem.init();
+    r.arch.init_stage2();
+    r.mem.init_stage2();
 
     const entry = load_kernel();
     const stack = r.mem.alloc(stack_size);
-    const memmap = &r.loader_info.memory_map;
 
     r.loader_info.kernel_stack = stack;
     r.loader_info.kernel_stack_size = stack_size;
 
-    // Finally, sort the memory map once we're done allocating everything.
-    std.mem.sort(
-        Entry,
-        memmap.entries[0..memmap.entry_count],
-        {},
-        cmp_entries,
-    );
+    // Sanitize the memory map.
+    r.mem.sanitize();
 
     if (r.loader_info.rsdp) |rsdp| {
         r.loader_info.rsdp = r.mem.p2v(rsdp);

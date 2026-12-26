@@ -103,7 +103,7 @@ pub fn late_init() linksection(r.init) void {
 
     apic.init();
 
-    if (apic.apics.items.len != 0) {
+    if (r.boot_info.topology.num_cpus != 0) {
         smp.init();
     }
 
@@ -132,5 +132,5 @@ pub fn arm_timer(duration: rtl.Duration) void {
 }
 
 pub fn send_ipi(target_cpu: r.Cpu) void {
-    apic.send_ipi(smp.cpu_id_to_apic_id[target_cpu.id()], 240, 0);
+    apic.send_ipi(smp.apic_id.remote(target_cpu).*, 240, 0);
 }

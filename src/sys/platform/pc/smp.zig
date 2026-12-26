@@ -3,7 +3,6 @@ const apic = @import("apic.zig");
 const r = @import("root");
 const std = @import("std");
 const rtl = @import("rtl");
-const config = @import("config");
 const mm = r.mm;
 const ke = r.ke;
 const kep = ke.private;
@@ -20,7 +19,7 @@ extern var AP_TRAMPOLINE_DATA: u8;
 extern var __percpu_start: u8;
 extern var __percpu_end: u8;
 
-pub export var cpu_id_to_apic_id: [config.ncpus]u32 = undefined;
+pub const apic_id = ke.CpuLocalType(u32, 0);
 
 const start_stack = ke.ExportedCpuLocalType(usize, 0, "ap_start_stack");
 
@@ -34,6 +33,7 @@ const ApData = extern struct {
     idtr: usize align(1),
     xapic_base: usize align(1),
     xapic_virt_base: usize align(1),
+    cpus: [*]const r.BootInfo.Topology.Cpu align(1),
 };
 
 fn ap_entry(cpu_id: r.Cpu) callconv(.c) noreturn {
@@ -101,22 +101,22 @@ pub fn init() linksection(r.init) void {
     const data_offset = @intFromPtr(&AP_TRAMPOLINE_DATA) - trampoline_start;
     const data_phys: *ApData = @ptrFromInt(mm.p2v(0x8000 + data_offset));
 
+    const ncpus = r.boot_info.topology.num_cpus;
+
     const idtr = amd64.sidtr();
-    const offsets = mm.kalloc.alloc(
-        usize,
-        apic.apics.items.len + 1,
-        .DontWaitForMemory,
-    ) catch
+    const offsets = mm.kalloc.alloc(usize, ncpus, .DontWaitForMemory) catch
         @panic("Failed to allocate AP local data offsets");
 
     const percpu_size = @intFromPtr(&__percpu_end) - pcpu_start;
 
     log.info("per-CPU data size: {} bytes", .{percpu_size});
 
+    const cpus = r.boot_info.topology.cpus orelse unreachable;
+
     // Allocate per-cpu offsets for CPU-local data.
     kep.impl.cpu_offsets = @ptrCast(offsets);
     kep.impl.cpu_offsets[0] = 0;
-    cpu_id_to_apic_id[0] = apic.get_id();
+    apic_id.local().* = apic.get_id();
 
     // Set up the AP data block.
     data_phys.entry = @intFromPtr(&ap_entry);
@@ -124,10 +124,11 @@ pub fn init() linksection(r.init) void {
     data_phys.idtr = @intFromPtr(&idtr);
     data_phys.xapic_base = apic.xapic_base_physical;
     data_phys.xapic_virt_base = mm.p2v(apic.xapic_base_physical);
+    data_phys.cpus = cpus;
 
-    for (0..apic.apics.items.len, apic.apics.items) |i, apic_id| {
-        const cpu_id = r.Cpu.from_id(@intCast(i + 1));
-        cpu_id_to_apic_id[cpu_id.id()] = apic_id;
+    for (1..ncpus) |i| {
+        const hw_id = cpus[i].hw_id;
+        const cpu_id = r.Cpu.from_id(@intCast(i));
 
         // Allocate per-cpu data.
         const cpu_data = mm.kalloc.alloc(
@@ -159,25 +160,26 @@ pub fn init() linksection(r.init) void {
         ) catch
             @panic("Failed to allocate AP stack")) + ap_stack_size;
 
+        apic_id.remote(cpu_id).* = hw_id;
         start_stack.remote(cpu_id).* = stack_top & ~@as(usize, 15);
         start_thread.remote(cpu_id).* = make_thread(stack_top, cpu_id);
 
         rtl.barrier.fence(.release);
 
         // Send the INIT-SIPI-SIPI sequence to start the AP.
-        apic.send_init(apic_id);
+        apic.send_init(hw_id);
         plp.time.sleep(init_delay);
-        apic.send_sipi(apic_id, 0x08);
+        apic.send_sipi(hw_id, 0x08);
         plp.time.sleep(sipi_delay);
-        apic.send_sipi(apic_id, 0x08);
+        apic.send_sipi(hw_id, 0x08);
     }
 
     log.info("Waiting for APs...", .{});
 
-    while (aps_booted.load(.acquire) < apic.apics.items.len) {
+    while (aps_booted.load(.acquire) < (ncpus - 1)) {
         std.atomic.spinLoopHint();
     }
 
-    log.info("Booted all APs, total {} CPUs", .{apic.apics.items.len + 1});
-    ke.ncpus = apic.apics.items.len + 1;
+    log.info("Booted all APs, total {} CPUs", .{ncpus});
+    ke.ncpus = ncpus;
 }

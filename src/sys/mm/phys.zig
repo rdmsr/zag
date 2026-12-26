@@ -235,11 +235,20 @@ pub fn init() linksection(r.init) void {
     for (0..memory_map.entry_count) |i| {
         const entry = memory_map.entries[i];
 
-        log.info("[{x:0>16}-{x:0>16}] {s}", .{
-            entry.base,
-            entry.base + entry.size,
-            @tagName(entry.type),
-        });
+        if (entry.node) |node| {
+            log.info("[{x:0>16}-{x:0>16}] {s:<18} @ node{}", .{
+                entry.base,
+                entry.base + entry.size,
+                @tagName(entry.type),
+                node,
+            });
+        } else {
+            log.info("[{x:0>16}-{x:0>16}] {s:<18} -", .{
+                entry.base,
+                entry.base + entry.size,
+                @tagName(entry.type),
+            });
+        }
 
         if (entry.type == .Free or entry.type == .LoaderReclaimable) {
             total_usable_memory += entry.size;

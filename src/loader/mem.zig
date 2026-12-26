@@ -57,7 +57,12 @@ fn record_loader_data(addr: usize) void {
     }
 
     last_data_idx = memory_map.entry_count;
-    add_entry(addr, r.page_size, .LoaderData);
+
+    add_entry(.{
+        .base = addr,
+        .size = r.page_size,
+        .type = .LoaderData,
+    });
 }
 
 pub fn alloc_page() usize {
@@ -105,21 +110,12 @@ pub fn alloc(size: usize) usize {
     return va;
 }
 
-pub fn add_entry(
-    base: usize,
-    size: usize,
-    @"type": r.BootInfo.MemMap.Entry.Type,
-) void {
+pub fn add_entry(ent: r.BootInfo.MemMap.Entry) void {
     if (memory_map.entry_count == memory_map.entries.len) {
         @panic("loader: memory map is full");
     }
 
-    memory_map.entries[memory_map.entry_count] = .{
-        .base = base,
-        .size = size,
-        .type = @"type",
-    };
-
+    memory_map.entries[memory_map.entry_count] = ent;
     memory_map.entry_count += 1;
 }
 
@@ -335,13 +331,100 @@ pub fn init() void {
     }
 
     map_self();
+}
 
+/// Change a region's type to another one in the map.
+fn set_region_type(
+    base: usize,
+    size: usize,
+    new_type: r.BootInfo.MemMap.Entry.Type,
+) void {
+    const start = base;
+    const end = base + size;
+    const initial_count = memory_map.entry_count;
+
+    for (0..initial_count) |i| {
+        const mentry = &memory_map.entries[i];
+        if (mentry.size == 0) continue;
+
+        const entry_start = mentry.base;
+        const entry_end = mentry.base + mentry.size;
+
+        if (start >= entry_end or end <= entry_start) continue;
+
+        const orig_type = mentry.type;
+        const orig_node = mentry.node;
+
+        mentry.base = @max(entry_start, start);
+        mentry.size = @min(entry_end, end) - mentry.base;
+        mentry.type = new_type;
+
+        // Left split.
+        if (entry_start < start) {
+            add_entry(.{
+                .base = entry_start,
+                .size = start - entry_start,
+                .type = orig_type,
+                .node = orig_node,
+            });
+        }
+
+        // Right split.
+        if (end < entry_end) {
+            add_entry(.{
+                .base = end,
+                .size = entry_end - end,
+                .type = orig_type,
+                .node = orig_node,
+            });
+        }
+    }
+}
+
+/// Sort and merge the memory map.
+pub fn sanitize() void {
+    const Entry = r.BootInfo.MemMap.Entry;
+    const entries = memory_map.entries[0..memory_map.entry_count];
+
+    std.mem.sort(Entry, entries, {}, struct {
+        fn f(_: void, a: Entry, b: Entry) bool {
+            return a.base < b.base;
+        }
+    }.f);
+
+    var write_idx: usize = 0;
+
+    for (entries) |entry| {
+        if (entry.size == 0) continue;
+
+        if (write_idx > 0) {
+            const prev = &entries[write_idx - 1];
+
+            // Merge contiguous entries.
+            if (prev.base + prev.size == entry.base and
+                prev.type == entry.type and
+                prev.node == entry.node)
+            {
+                prev.size += entry.size;
+                continue;
+            }
+        }
+
+        entries[write_idx] = entry;
+        write_idx += 1;
+    }
+
+    memory_map.entry_count = write_idx;
+    alloc_idx = 0;
+}
+
+pub fn init_stage2() void {
     const layout = r.impl.get_image_layout();
     const stub_size = @intFromPtr(&stub_end_addr) -
         @intFromPtr(&stub_start_addr);
 
     // Mark ourselves reclaimable.
-    add_entry(layout.physical_base, stub_size, .LoaderReclaimable);
+    set_region_type(layout.physical_base, stub_size, .LoaderReclaimable);
 
     map_pfndb();
 

@@ -7,7 +7,6 @@ AP_TRAMPOLINE_START:
 .set BASE, 0x8000
 .set DATA, BASE + (AP_TRAMPOLINE_DATA - AP_TRAMPOLINE_START)
 
-.extern cpu_id_to_apic_id
 .extern ap_start_stack
 .extern cpu_offsets
 .extern cpu_self_offset
@@ -89,11 +88,11 @@ AP_TRAMPOLINE_START:
     mov %eax, %edx          /* x2APIC ID is in EAX */
 2:
     /* edx = our APIC ID */
-    /* Scan cpu_id_to_apic_id[] to find our cpu_id */
+    /* Scan topology.cpus[] to find our cpu_id */
     xor %rcx, %rcx
-    mov $cpu_id_to_apic_id, %rbx
+    mov (DATA + 40), %rbx
 3:
-    mov (%rbx, %rcx, 4), %eax
+    mov 4(%rbx, %rcx, 8), %eax
     cmp %eax, %edx
     je 4f
     inc %rcx
@@ -136,4 +135,5 @@ AP_TRAMPOLINE_DATA:
     .quad 0 /* idtr   +16 */
     .quad 0 /* xapic  +24 */
     .quad 0 /* xapic_virt +32 */
+    .quad 0 /* cpus   +40 */
 AP_TRAMPOLINE_END:

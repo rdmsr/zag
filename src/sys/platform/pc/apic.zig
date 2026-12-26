@@ -12,13 +12,6 @@ const ke = r.ke;
 
 const acpi = @import("firmware").acpi;
 
-const MadtLapic = extern struct {
-    header: acpi.MadtEntryHeader,
-    id: u8 align(1),
-    version: u8 align(1),
-    flags: u32 align(1),
-};
-
 const MadtIoapic = extern struct {
     header: acpi.MadtEntryHeader,
     id: u8 align(1),
@@ -34,14 +27,6 @@ const MadtIso = extern struct {
     irq_source: u8 align(1),
     global_system_interrupt: u32 align(1),
     flags: u16 align(1),
-};
-
-const MadtX2Lapic = extern struct {
-    header: acpi.MadtEntryHeader,
-    reserved: u16 align(1),
-    id: u32 align(1),
-    flags: u32 align(1),
-    acpi_uid: u32 align(1),
 };
 
 pub const ApicRegisters = enum(u32) {
@@ -77,7 +62,6 @@ pub const ApicRegisters = enum(u32) {
     TimerDivideConfig = 0x3E0,
 };
 
-pub var apics: std.ArrayList(u32) = .empty;
 var xapic_address: ?usize = null;
 pub var xapic_base_physical: usize = 0;
 const in_x2apic_mode = ke.CpuLocalType(bool, false);
@@ -254,48 +238,6 @@ pub fn eoi() void {
 }
 
 pub fn init() linksection(r.init) void {
-    var iter = pl.acpi.madt.iterator();
-
-    const cur_cpu_id = get_id();
-
-    // First, we iterate to check if we find *any* APICs.
-    // If we do, then we must use them over x2APIC entries for IDs under 255.
-    var has_lapics = false;
-    while (iter.next()) |entry| {
-        switch (entry.type) {
-            .LocalApic => {
-                const lapic: *const MadtLapic = @ptrCast(entry);
-                if (lapic.flags & 1 == 0 or lapic.id == cur_cpu_id) continue;
-                has_lapics = true;
-                break;
-            },
-            else => {},
-        }
-    }
-
-    // Now, actually iterate and add the APIC IDs to the list.
-    iter = pl.acpi.madt.iterator();
-
-    while (iter.next()) |entry| {
-        switch (entry.type) {
-            .LocalApic => {
-                const lapic: *const MadtLapic = @ptrCast(entry);
-                if (lapic.flags & 1 == 0 or lapic.id == cur_cpu_id) continue;
-                apics.append(mm.kalloc.gpa, lapic.id) catch
-                    @panic("Could not append APIC ID to list");
-            },
-            .X2LocalApic => {
-                const x2lapic: *const MadtX2Lapic = @ptrCast(entry);
-                if (has_lapics and x2lapic.id <= 0xFF) continue;
-                if (x2lapic.flags & 1 == 0 or x2lapic.id == cur_cpu_id)
-                    continue;
-                apics.append(mm.kalloc.gpa, x2lapic.id) catch
-                    @panic("Could not append APIC ID to list");
-            },
-            else => {},
-        }
-    }
-
     // If in xapic mode, set the xapic base address.
     const base = amd64.read_msr(.LapicBase);
 

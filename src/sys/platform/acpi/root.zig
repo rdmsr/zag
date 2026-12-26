@@ -6,7 +6,6 @@ const arch = @import("arch");
 const std = @import("std");
 const timer = @import("timer.zig");
 const hpet = @import("hpet.zig");
-pub const madt = @import("madt.zig");
 
 const acpi = @import("firmware").acpi;
 const SdtHeader = acpi.SdtHeader;
@@ -19,6 +18,7 @@ const log = std.log.scoped(.acpi);
 
 pub var xsdt: ?*Xsdt = null;
 pub var rsdt: ?*Rsdt = null;
+pub var madt_ptr: ?*acpi.Madt = null;
 
 pub fn find_table(signature: []const u8) ?*SdtHeader {
     if (xsdt) |x| {
@@ -117,6 +117,6 @@ pub fn init() linksection(r.init) void {
 
     const madt_t = find_table(acpi.madt_signature);
     if (madt_t) |m| {
-        madt.madt_ptr = @ptrCast(m);
+        madt_ptr = @ptrCast(m);
     }
 }

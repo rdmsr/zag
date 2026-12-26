@@ -3,6 +3,7 @@
 const amd64 = @import("arch");
 const r = @import("root");
 const pmap = @import("../pmap.zig");
+const topology = @import("topology.zig");
 
 pub const levels = [_]pmap.PMapLevel{
     .{ .shift = 12, .mask = 0x1ff, .leaf = true }, // 4K
@@ -115,6 +116,10 @@ pub fn is_leaf_level_enabled(level: usize) bool {
 
 pub fn debug_write(c: u8) void {
     amd64.outb(0xe9, c);
+}
+
+pub fn init_stage2() void {
+    topology.init();
 }
 
 pub fn init() void {

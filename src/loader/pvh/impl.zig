@@ -82,11 +82,24 @@ fn build_mmap(info: *StartInfo) void {
         if (e_start < stub_end and stub_start < e_end) {
             // Entry overlaps the stub. Split it.
             if (e_start < stub_start)
-                r.mem.add_entry(e_start, stub_start - e_start, ty);
+                r.mem.add_entry(.{
+                    .base = e_start,
+                    .size = stub_start - e_start,
+                    .type = ty,
+                });
+
             if (stub_end < e_end)
-                r.mem.add_entry(stub_end, e_end - stub_end, ty);
+                r.mem.add_entry(.{
+                    .base = stub_end,
+                    .size = e_end - stub_end,
+                    .type = ty,
+                });
         } else {
-            r.mem.add_entry(e_start, entry.size, ty);
+            r.mem.add_entry(.{
+                .base = e_start,
+                .size = entry.size,
+                .type = ty,
+            });
         }
     }
 }

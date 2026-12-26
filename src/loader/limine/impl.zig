@@ -86,12 +86,16 @@ fn build_mmap() void {
     for (0..mmap.entry_count) |i| {
         const entry = entries[i];
 
-        r.mem.add_entry(entry.base, entry.length, switch (entry.type) {
-            .AcpiNvs => .AcpiNvs,
-            .BootloaderReclaimable => .LoaderReclaimable,
-            .AcpiReclaimable => .AcpiReclaimable,
-            .Usable => .Free,
-            else => .Reserved,
+        r.mem.add_entry(.{
+            .base = entry.base,
+            .size = entry.length,
+            .type = switch (entry.type) {
+                .AcpiNvs => .AcpiNvs,
+                .BootloaderReclaimable => .LoaderReclaimable,
+                .AcpiReclaimable => .AcpiReclaimable,
+                .Usable => .Free,
+                else => .Reserved,
+            },
         });
     }
 }
