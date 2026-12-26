@@ -21,7 +21,7 @@ pub fn init() void {
     mm.late_init();
     ke.sched.late_init();
 
-    exp.work.init() catch @panic("ooom");
+    exp.work.init() catch @panic("oom");
     exp.string.init();
     exp.smr_radix.init();
 
