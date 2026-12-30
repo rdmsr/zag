@@ -23,24 +23,24 @@ const PfnAdapter = struct {
     pub const nil = Pfn.Nil;
 
     pub fn entry(_: void, idx: Pfn) *PfnList.Entry {
-        return &idx.to_page().link;
+        return &idx.to_pfe().link;
     }
 };
 
-pub const Page = extern union {
+pub const Pfe = extern union {
     desc: u64,
     link: PfnList.Entry,
 
-    pub inline fn to_pfn(page: *const Page) Pfn {
-        return Pfn.from_page(page);
+    pub inline fn to_pfn(pfe: *const Pfe) Pfn {
+        return Pfn.from_pfe(pfe);
     }
 
-    pub inline fn to_paddr(page: *const Page) r.PAddr {
-        return page.to_pfn().to_paddr();
+    pub inline fn to_paddr(pfe: *const Pfe) r.PAddr {
+        return pfe.to_pfn().to_paddr();
     }
 
-    pub inline fn from_paddr(paddr: r.PAddr) *Page {
-        return Pfn.from_paddr(paddr).to_page();
+    pub inline fn from_paddr(paddr: r.PAddr) *Pfe {
+        return Pfn.from_paddr(paddr).to_pfe();
     }
 };
 
@@ -58,14 +58,14 @@ pub const Pfn = enum(u32) {
         return @fromBackingInt(@intCast(addr >> 12));
     }
 
-    pub inline fn to_page(pfn: Pfn) *Page {
+    pub inline fn to_pfe(pfn: Pfn) *Pfe {
         return @ptrFromInt(mmp.impl.pfndb_base +
-            (pfn.as_usize() * @sizeOf(Page)));
+            (pfn.as_usize() * @sizeOf(Pfe)));
     }
 
-    pub inline fn from_page(page: *const Page) Pfn {
-        const diff: usize = (@intFromPtr(page) - mmp.impl.pfndb_base) /
-            @sizeOf(Page);
+    pub inline fn from_pfe(pfe: *const Pfe) Pfn {
+        const diff: usize = (@intFromPtr(pfe) - mmp.impl.pfndb_base) /
+            @sizeOf(Pfe);
 
         return @fromBackingInt(@intCast(diff));
     }
@@ -76,11 +76,11 @@ pub const Pfn = enum(u32) {
 };
 
 comptime {
-    if (@sizeOf(Page) != r.BootInfo.page_struct_size) {
+    if (@sizeOf(Pfe) != r.BootInfo.page_struct_size) {
         @compileError(
             std.fmt.comptimePrint(
-                "'Page' size mismatch between loader and kernel: k={} l={}",
-                .{ @sizeOf(Page), r.BootInfo.page_struct_size },
+                "'Pfe' size mismatch between loader and kernel: k={} l={}",
+                .{ @sizeOf(Pfe), r.BootInfo.page_struct_size },
             ),
         );
     }
@@ -227,7 +227,7 @@ pub fn init() linksection(r.init) void {
 
     free_page_event.init(.Notification);
     low_memory_event.init(.Notification);
-    list_lock = ke.SpinLock.init("PageList");
+    list_lock = ke.SpinLock.init("PfeList");
 
     var total_usable_memory: usize = memory_map.loader_memory_used;
     log.info("physical memory map:", .{});
@@ -255,13 +255,13 @@ pub fn init() linksection(r.init) void {
         }
     }
 
-    const pfndb_size_required = @sizeOf(Page) *
+    const pfndb_size_required = @sizeOf(Pfe) *
         (std.math.divCeil(usize, total_usable_memory, mm.page_size) catch
             unreachable);
 
     log.info(
         "using {} KiB for pfndb ({} bytes per page)",
-        .{ pfndb_size_required / 1024, @sizeOf(Page) },
+        .{ pfndb_size_required / 1024, @sizeOf(Pfe) },
     );
 
     // Get the kernel pagemap from the loader,
