@@ -283,7 +283,7 @@ fn spawning_loop(_: ?*anyopaque) void {
     }
 
     if (!config.dst) {
-        std.log.info("async: {}, sync: {}, usable memory: {} KiB, {} stacks for" ++
+        std.log.info("async: {}, sync: {}, {} KiB usable, {} stacks for" ++
             " {} particles", .{
             mm.private.tlb.async_shootdowns.load(.monotonic),
             mm.private.tlb.sync_shootdowns.load(.monotonic),

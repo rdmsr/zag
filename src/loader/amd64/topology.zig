@@ -1,3 +1,5 @@
+//! Topology parsing on amd64.
+
 const r = @import("root");
 const std = @import("std");
 const config = @import("config");
