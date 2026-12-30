@@ -113,7 +113,16 @@ pub fn add_run(
                     b.fmt("{}", .{dst_seed}),
                 });
             } else {
-                qemu.addArgs(&.{ "-serial", "stdio", "-m", "1G", "-smp", "4" });
+                qemu.addArgs(&.{
+                    "-serial",
+                    "stdio",
+                    "-M",
+                    "q35",
+                    "-m",
+                    "1G",
+                    "-smp",
+                    "4",
+                });
 
                 if (!debug and builtin.target.os.tag == .linux and
                     builtin.cpu.arch == .x86_64)
