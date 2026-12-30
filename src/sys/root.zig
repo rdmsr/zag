@@ -16,8 +16,6 @@ pub const vf = @import("verif/root.zig");
 pub const tunable = @import("tunable.zig");
 pub const TunableType = tunable.TunableType;
 
-const config = @import("config");
-
 pub const init = ".text.init";
 
 pub const percpu_init_set = rtl.LinkerSetType("percpu_init", *const fn () void);
@@ -37,9 +35,6 @@ pub const Cpu = enum(u16) {
         return @backingInt(cpu);
     }
 };
-
-pub var kernel_heap_base: usize = 0;
-pub var kernel_pfndb_base: usize = 0;
 
 pub var boot_info: *BootInfo = undefined;
 
