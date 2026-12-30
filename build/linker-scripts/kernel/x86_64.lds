@@ -14,7 +14,6 @@ SECTIONS
 {
     . = 0xffffffff80000000;
 
-
     .limine_requests : {
         KEEP(*(.limine_requests_start))
         KEEP(*(.limine_requests))
@@ -24,14 +23,11 @@ SECTIONS
 
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
-
-
     text_start_addr = .;
 
     .text : {
         *(.text .text.*)
     } :text
-
 
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
@@ -65,18 +61,14 @@ SECTIONS
         __tunables_end = .;
     } :data
 
-
     .data : {
         *(.data .data.*)
     } :data
-
-
 
     .bss : {
         *(.bss .bss.*)
         *(COMMON)
     } :data
-
 
     . = ALIGN(CONSTANT(MAXPAGESIZE));
 
