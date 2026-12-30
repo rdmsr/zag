@@ -46,7 +46,7 @@ fn com2_write(c: u8) void {
 }
 
 pub fn early_init() linksection(r.init) void {
-    com_init(com1);
+    // COM1 was already initialized for us by the loader.
     com_init(com2);
 
     const f = amd64.cpu_features;

@@ -114,16 +114,30 @@ pub fn is_leaf_level_enabled(level: usize) bool {
     return true;
 }
 
+const com1 = 0x3F8;
+
 pub fn debug_write(c: u8) void {
-    amd64.outb(0xe9, c);
+    while ((amd64.inb(com1 + 0x5) & 0x20) == 0) {}
+    if (c == '\n') {
+        amd64.outb(com1, '\r');
+    }
+    amd64.outb(com1, c);
+}
+
+pub fn init() void {
+    // Set up COM1.
+    amd64.outb(com1 + 0x3, 0x80);
+    amd64.outb(com1 + 0x0, 0x0c);
+    amd64.outb(com1 + 0x1, 0x00);
+    amd64.outb(com1 + 0x3, 0x03);
+    amd64.outb(com1 + 0x2, 0xc7);
+    amd64.outb(com1 + 0x4, 0x00);
+
+    amd64.detect_cpu_features();
+    r.loader_info.arch_info.cpu_features = amd64.cpu_features;
+    r.loader_info.arch_info.hypervisor_info = amd64.hypervisor.info;
 }
 
 pub fn init_stage2() void {
     topology.init();
-}
-
-pub fn init() void {
-    amd64.detect_cpu_features();
-    r.loader_info.arch_info.cpu_features = amd64.cpu_features;
-    r.loader_info.arch_info.hypervisor_info = amd64.hypervisor.info;
 }

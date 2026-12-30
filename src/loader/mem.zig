@@ -316,8 +316,6 @@ pub fn init() void {
         .loader_heap = loader_heap,
     };
 
-    std.log.info("{any}", .{memory_layout});
-
     bump_base = loader_heap;
 
     pagemap.root_pa = alloc_page();
